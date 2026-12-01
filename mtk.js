@@ -248,6 +248,29 @@ window.MTK = (function () {
     return el;
   }
 
+  /* ─────────────── خطّافات التنقل ─────────────── */
+
+  var GO_HOOKS = {};
+  function onGo(id, cb) {
+    if (!GO_HOOKS[id]) GO_HOOKS[id] = [];
+    GO_HOOKS[id].push(cb);
+    installGoHook();
+  }
+  function installGoHook() {
+    if (typeof window.go !== 'function' || window.go.__mtkGoHooked) return;
+    var prev = window.go;
+    var wrapped = function (id) {
+      var out = prev.apply(this, arguments);
+      var list = GO_HOOKS[id] || [];
+      for (var i = 0; i < list.length; i += 1) {
+        try { list[i](); } catch (e) { /* ما نعطّل التنقل */ }
+      }
+      return out;
+    };
+    wrapped.__mtkGoHooked = true;
+    window.go = wrapped;
+  }
+
   return {
     base: base, token: token, user: user, signedIn: signedIn, role: role,
     esc: esc, money: money, toast: toast, sheet: sheet, closeSheet: closeSheet, go: go, login: login,
