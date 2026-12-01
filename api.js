@@ -74,6 +74,7 @@
   var legacySaveNewHall = window.saveNewHall;
   var legacySubmitHallRequest = window.submitHallRequest;
   var legacySubmitServiceOrder = window.submitServiceOrder;
+  var legacyReservedDates = window.reservedDates;
 
   /* ─────────────────────────── نداء الخادم ─────────────────────────── */
 
@@ -896,6 +897,22 @@
       renderAdmin(); renderHome(); renderExplore(); renderOffers();
       toast('أضفنا الصالة كمسودة — انشرها من تبويب الصالات');
     }).catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نضيف الصالة'); });
+  };
+
+  /* المواعيد المحجوزة: على الخادم نعتمد الحجوزات المؤكدة وحظر الصالة فقط،
+     بلا مواعيد المعاينة التجريبية (يوم 5 و12 و18 لعينة العرض). */
+  window.reservedDates = function (hallId, year, month) {
+    if (!online) return legacyReservedDates ? legacyReservedDates(hallId, year, month) : new Set();
+    var out = new Set();
+    (bookings || []).forEach(function (b) {
+      if (Number(b.venueId) === Number(hallId) && b.status === 'مؤكد') out.add(b.date);
+    });
+    var map = (typeof hallDates !== 'undefined' && hallDates[hallId]) || {};
+    Object.keys(map).forEach(function (d) {
+      if (map[d] === 'غير متاح') out.add(d);
+      else if (map[d] === 'متاح') out.delete(d);
+    });
+    return out;
   };
 
   /* ─────────────────────────── ما زال محلياً (بصدق) ─────────────────────────── */
