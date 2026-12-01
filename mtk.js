@@ -160,9 +160,8 @@ window.MTK = (function () {
       box.id = 'mtkTools';
       box.className = 'section-card';
       box.style.cssText = 'margin-top:13px';
-      var anchor = home.querySelector('.section-card') || home.firstElementChild;
-      if (anchor && anchor.parentNode === home) home.insertBefore(box, anchor);
-      else home.appendChild(box);
+      var anchor = home.children[1] || null;
+      home.insertBefore(box, anchor);
     }
     box.innerHTML = '<h3 style="margin:0 0 10px;font-size:14px">أدوات مناسبتك</h3>' +
       '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">' +
