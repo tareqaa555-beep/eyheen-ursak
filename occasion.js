@@ -206,12 +206,47 @@
     return Math.round((t - start) / 86400000);
   }
 
+  /* المصدر: حجوزات التطبيق إن كانت محمّلة، وإلا نجلبها بالتوكن من الخادم. */
+  var remote = { at: 0, list: [], loading: null };
+  function authToken() {
+    try { return localStorage.getItem('eyh_token') || ''; } catch (e) { return ''; }
+  }
+  function loadMine() {
+    if (remote.loading) return remote.loading;
+    var tok = authToken();
+    if (!tok) return Promise.resolve([]);
+    var base = String(window.EYHEEN_API_BASE || 'https://eyheen-ursak-backend.onrender.com').replace(/\/+$/, '');
+    remote.loading = fetch(base + '/api/bookings/mine', { headers: { Authorization: 'Bearer ' + tok }, cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : { bookings: [] }; })
+      .then(function (d) {
+        remote.list = (d.bookings || []).map(function (b) {
+          return {
+            id: b.id, kind: 'hall', venueId: b.hall_id, venue: b.hall_name, area: b.hall_area,
+            date: b.date, status: b.status, occasion: b.occasion || 'عرس',
+            requirements: Array.isArray(b.requirements) ? b.requirements : []
+          };
+        });
+        remote.at = Date.now(); remote.loading = null; return remote.list;
+      })
+      .catch(function () { remote.loading = null; return remote.list; });
+    return remote.loading;
+  }
+
+  function knownBookings() {
+    var local = (typeof bookings !== 'undefined' && Array.isArray(bookings)) ? bookings : [];
+    var now = Date.now();
+    if (authToken() && (!remote.at || now - remote.at > 60000)) loadMine().then(function () { paintUpcoming(); });
+    return local.length ? local : remote.list;
+  }
+
   function upcoming() {
-    if (typeof user === 'undefined' || !user || typeof bookings === 'undefined' || !bookings.length) return null;
+    var list = knownBookings();
+    if (!authToken() && !list.length) return null;
+    if (!list.length) return null;
     var best = null;
-    bookings.forEach(function (b) {
-      if (b.kind && b.kind !== 'hall') return;
+    list.forEach(function (b) {
       if (b.status !== 'مؤكد') return;
+      if (b.kind && b.kind !== 'hall') return;
       var d = daysUntil(b.date);
       if (d === null || d < 0) return;
       if (!best || d < best.days) best = { booking: b, days: d };
