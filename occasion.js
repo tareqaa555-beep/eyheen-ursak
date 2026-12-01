@@ -64,6 +64,8 @@
     paintBar();
     reorderHome();
     reorderCats();
+    /* «شوف كل شي» يرجّع ترتيب الصالات والقاعات كأول ما فتح التطبيق. */
+    if (!current && typeof window.renderHome === 'function') window.renderHome();
     if (typeof window.eyhSetOccFilter === 'function') window.eyhSetOccFilter(current);
     announce(current);
   }
@@ -120,9 +122,10 @@
     }
   }
 
+  var BASE_ORDER = ['وجبات وضيافة', 'مصورون', 'فنانون ومنشدون', 'مياه ومشروبات', 'تأجير سيارات', 'دي جي وصوتيات', 'كوشة', 'تنسيق زهور', 'تجميل', 'أخرى'];
+
   function reorderCats() {
-    if (!current) return;
-    var order = CAT_ORDER[current] || [];
+    var order = current ? (CAT_ORDER[current] || []) : BASE_ORDER;
     ['homeServiceCats', 'serviceCategories'].forEach(function (id) {
       var host = document.getElementById(id);
       if (!host) return;
