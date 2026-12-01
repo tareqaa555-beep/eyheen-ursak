@@ -129,6 +129,10 @@
     }
   }
 
+  /* services-wire.js يرسم صفحة المزوّد من الخادم، فينادي هذا الخطّاف عشان
+     يضيف حقل الفترة ويعبّي بيانات الحساب على نفس النموذج. */
+  window.eyhSvcForm = enhanceForm;
+
   window.openServiceDetail = function (id) {
     var out = typeof legacyOpenDetail === 'function' ? legacyOpenDetail.apply(this, arguments) : undefined;
     try { enhanceForm(); } catch (e) { /* ما نكسر الشاشة لو الشكل تغيّر */ }
@@ -137,41 +141,17 @@
 
   /* ─────────────────────────── الإرسال ─────────────────────────── */
 
-  /* دليل الخدمات في الواجهة بيانات محلية، وأرقامه ليست أرقام الخادم —
-     فنربط بمعرّف الخادم عبر اسم المزوّد الظاهر في صفحة التفاصيل. */
-  var realCache = { list: null, at: 0, loading: null };
-
-  function loadRealProviders() {
-    if (realCache.list && (Date.now() - realCache.at) < 120000) return Promise.resolve(realCache.list);
-    if (realCache.loading) return realCache.loading;
-    realCache.loading = fetch(BASE + '/api/providers', { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : { providers: [] }; })
-      .then(function (d) { realCache.list = d.providers || []; realCache.at = Date.now(); realCache.loading = null; return realCache.list; })
-      .catch(function () { realCache.loading = null; return realCache.list || []; });
-    return realCache.loading;
-  }
-
-  function detailName() {
-    var h1 = document.querySelector('#serviceDetailContent .detail-info h1');
-    return h1 ? String(h1.textContent || '').trim() : '';
-  }
-
+  /* معرّف المزوّد في صفحة التفاصيل صار معرّف الخادم نفسه (services-wire.js)،
+     فنستعمله مباشرة — لا مطابقة بالأسماء بعد اليوم. */
   function resolveProvider(id) {
-    return loadRealProviders().then(function (list) {
-      var nm = detailName();
-      var hit = null;
-      if (nm) {
-        for (var i = 0; i < list.length && !hit; i += 1) {
-          if (String(list[i].title || '').trim() === nm) hit = list[i];
-        }
-      }
-      if (!hit) {
-        for (var j = 0; j < list.length && !hit; j += 1) {
-          if (Number(list[j].id) === Number(id)) hit = list[j];
-        }
-      }
-      return hit;
-    });
+    var n = Number(id);
+    if (!n) return Promise.resolve(null);
+    var local = typeof window.eyhProviderById === 'function' ? window.eyhProviderById(n) : null;
+    if (local) return Promise.resolve(local);
+    return fetch(BASE + '/api/providers/' + n, { cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { return (d && d.provider) || null; })
+      .catch(function () { return null; });
   }
 
   function collect(id) {
@@ -197,7 +177,7 @@
 
     return {
       localId: Number(id),
-      providerName: detailName() || 'مقدم خدمة',
+      providerName: '',
       name: name,
       phone: phone,
       date: date,
@@ -338,8 +318,10 @@
     var payload = collect(id);
     if (!payload) return;
 
-    /* وضع تجريبي: بلا خادم نرجع للسلوك المحلي القديم كما هو. */
-    if (!online()) {
+    /* وضع تجريبي: بلا خادم نرجع للسلوك المحلي القديم كما هو — ولو المزوّد
+       معروف من قائمة الخادم نكمل الطلب الحقيقي. */
+    var known = typeof window.eyhProviderById === 'function' ? window.eyhProviderById(id) : null;
+    if (!online() && !known) {
       if (typeof legacySubmit === 'function') return legacySubmit.call(this, id);
       return;
     }
@@ -350,7 +332,7 @@
         return;
       }
       payload.providerId = Number(prov.id);
-      payload.providerName = prov.title || payload.providerName;
+      payload.providerName = prov.title || 'مقدم خدمة';
       payload.price = Number(prov.price || 0);
       payload.depositAmount = Number(prov.deposit_amount || 0);
       if (!token()) { askLogin(payload); return; }
