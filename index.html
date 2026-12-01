@@ -860,6 +860,38 @@ html[data-theme="kahli"] .eyh-star.on,html[data-theme="kahli"] .rating{color:#C2
   } catch (e) {}
 })();
 </script>
+<style id="eyh-admin-add-2026-12-01">
+.eyhadm-actions{display:flex;gap:8px;margin:0 0 12px}
+.eyhadm-actions .primary{flex:1}
+.eyhadm-list{display:flex;flex-direction:column;gap:8px}
+.eyhadm-row{display:flex;align-items:center;gap:8px;justify-content:space-between;background:#fffdfa;border:1px solid rgba(150,60,88,.14);border-radius:14px;padding:10px 12px}
+.eyhadm-row.off{opacity:.55;background:#f7f3f1}
+.eyhadm-row-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.eyhadm-row-main b{font-size:13.5px;color:#482b35}
+.eyhadm-row-main small{font-size:11px;color:#8a6b75}
+.eyhadm-form .field label{font-size:12px}
+.eyhadm-lbl{display:block;font-size:12px;color:#7a3247;font-weight:700;margin:10px 0 6px}
+.eyhadm-photos{border:1px dashed rgba(150,60,88,.28);border-radius:14px;padding:10px 12px;background:#fffaf7;grid-column:1/-1}
+.eyhadm-photo-btns{display:flex;gap:8px;flex-wrap:wrap}
+.eyhadm-photo-btns .mini-btn{cursor:pointer}
+.eyhadm-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.eyhadm-thumb{display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid rgba(150,60,88,.2);border-radius:999px;padding:4px 9px;font-size:11px;color:#482b35}
+.eyhadm-thumb b{color:#963c58;font-size:10px}
+.eyhadm-thumb button{border:0;background:transparent;color:#963c58;cursor:pointer;font-size:12px;padding:0 2px}
+.eyhadm-acct{grid-column:1/-1;border:1px dashed rgba(150,60,88,.28);border-radius:14px;padding:10px 12px;background:#fffaf7}
+.eyhadm-check{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#482b35;font-weight:600}
+.eyhadm-check input{accent-color:#963c58;width:16px;height:16px}
+.eyhadm-acct-body{margin-top:8px;display:flex;flex-direction:column;gap:8px}
+.eyhadm-pin{display:flex;gap:8px;align-items:center}
+.eyhadm-pin input{flex:1}
+.eyhadm-hint{margin:6px 0 0;font-size:11px;color:#8a6b75;line-height:1.7}
+.eyhadm-price{display:flex;gap:8px;margin-bottom:6px}
+.eyhadm-price input{flex:1;min-width:0}
+.eyhadm-done{border:1px solid rgba(150,60,88,.16);border-radius:14px;padding:12px;background:#fffaf7;margin-bottom:10px}
+.eyhadm-done p{margin:6px 0;font-size:12.5px;color:#482b35;line-height:1.8}
+.eyhadm-copy{display:flex;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap}
+.eyhadm-copy code{background:#963c58;color:#fff;border-radius:10px;padding:6px 10px;font-size:13px;letter-spacing:.4px;direction:ltr}
+</style>
 </head>
 <body>
 <header class="appbar"><div class="brand"><div class="logo" aria-label="شعار مناسباتك"><img src="assets/icon-192.png" alt="" width="39" height="39" decoding="async" style="width:100%;height:100%;object-fit:cover;border-radius:14px"></div><span class="eyh-wordmark"><i class="eyh-mono" aria-hidden="true">م</i><b>مناسباتك</b></span></div><div class="top-actions"><button class="icon-btn" onclick="showToast('قريباً: الإشعارات')" aria-label="الإشعارات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button><button class="login-btn" onclick="go('profile')">حسابي</button></div></header>
@@ -1258,6 +1290,7 @@ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 <script src="occasion.js"></script>
 <script src="request-wire.js"></script>
 <script src="services-wire.js"></script><script src="customer.js"></script>
+<script src="admin-add.js"></script>
 <!-- شبكة أمان لوضع البوابة: لو وصل كاش قديم لملفات الجافاسكربت، نفتح اللوحة من الصفحة نفسها. -->
 <script>
 (function () {
