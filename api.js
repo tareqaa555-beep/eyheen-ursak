@@ -165,6 +165,8 @@
       name: b.customer_name || '',
       phone: b.customer_phone || '',
       date: b.date,
+      slot: b.slot || 'full',
+      slotLabel: b.slot_label || 'يوم كامل',
       guests: b.guests == null ? '' : b.guests,
       pack: b.pack || 'الأساسية',
       type: b.event_type || 'حفل زفاف',
@@ -275,6 +277,10 @@
 
   function hydrateHall(id) {
     var hallDatesMap = {};
+    var today = new Date();
+    var far = new Date(today.getTime() + 395 * 86400000);
+    var from = today.toISOString().slice(0, 10);
+    var to = far.toISOString().slice(0, 10);
     return api('/api/halls/' + id, { auth: false }).then(function (data) {
       var hall = hallFromApi(data.hall);
       var i = indexOfHall(halls, hall.id);
@@ -284,12 +290,16 @@
       });
       if (ratings.length) hallRatings[id] = ratings;
       save();
-      return api('/api/halls/' + id + '/dates', { auth: false });
+      return api('/api/halls/' + id + '/dates?from=' + from + '&to=' + to, { auth: false });
     }).then(function (dates) {
-      (dates.dates || []).forEach(function (d) {
+      var slotsMap = {};
+      (dates.days || []).forEach(function (d) {
+        slotsMap[d.date] = { morning: d.morning, evening: d.evening };
         if (d.state === 'booked') hallDatesMap[d.date] = 'غير متاح';
-        else if (d.state === 'available') hallDatesMap[d.date] = 'متاح';
       });
+      window.__eyhHallSlots = window.__eyhHallSlots || {};
+      window.__eyhHallSlots[id] = slotsMap;
+      window.__eyhHallRange = { from: from, to: to };
       hallDates[id] = hallDatesMap;
       save();
     }).catch(function (err) {
@@ -514,8 +524,8 @@
     var phoneText = digits ? '<b dir="ltr">' + esc(digits) + '</b>' : 'رقم الصالة المسجّل';
     var amount = Number(b.depositAmount).toLocaleString('en-US');
 
-    var head = '<b>' + esc(b.venue || '') + '</b><p class="muted" style="font-size:11px">' + esc(b.date) + ' · العربون ' +
-      amount + ' ريال</p>';
+    var head = '<b>' + esc(b.venue || '') + '</b><p class="muted" style="font-size:11px">' + esc(b.date) +
+      (b.slotLabel ? ' · ' + esc(b.slotLabel) : '') + ' · العربون ' + amount + ' ريال</p>';
 
     if (state === 'due') {
       return '<div class="payment-card" data-deposit="' + esc(b.id) + '">' + head +
@@ -561,6 +571,7 @@
       body: {
         hall_id: selectedHall.id,
         date: date,
+        slot: val('bookSlot') || 'full',
         guests: Number(val('bookGuests')) || null,
         pack: val('bookPackage') || 'الأساسية',
         event_type: val('bookType') || 'حفل زفاف',
@@ -915,7 +926,7 @@
   function customerMessage(b) {
     var name = b.name || 'أخي';
     var venue = b.venue || 'الصالة';
-    var date = b.date || '';
+    var date = (b.date || '') + (b.slotLabel ? ' (' + b.slotLabel + ')' : '');
     var amount = Number(b.depositAmount || 0).toLocaleString('en-US');
     if (b.status === 'مرفوض' || b.status === 'ملغى') {
       return 'السلام عليكم ' + name + '، نعتذر منك — تاريخ ' + date + ' في ' + venue +
@@ -1104,7 +1115,485 @@
     setTimeout(function () { toast('طلب الخدمة انحفظ على جهازك — ربط طلبات الخدمات بالخادم في المرحلة الجاية'); }, 1200);
   };
 
-  /* ─────────────────────────── الإقلاع ─────────────────────────── */
+  /* ═══════════════════════ فترات اليوم والتقويم ═══════════════════════ */
+
+  var SLOT_AR = { morning: 'صباحي', evening: 'مسائي', full: 'يوم كامل' };
+  var SLOT_COLOR = { available: '#2f8f5b', hold: '#d79322', booked: '#c94b4b' };
+  var SLOT_STATE_AR = { available: 'متاح', hold: 'قيد المراجعة', booked: 'محجوز' };
+
+  function slotsFor(hallId) {
+    return (window.__eyhHallSlots || {})[hallId] || {};
+  }
+
+  function slotStateOf(hallId, date, slot) {
+    var day = slotsFor(hallId)[date];
+    return (day && day[slot]) || 'available';
+  }
+
+  function dayFreeSlots(hallId, date) {
+    return ['morning', 'evening'].filter(function (s) {
+      return slotStateOf(hallId, date, s) === 'available';
+    });
+  }
+
+  function moneyNumber(n) {
+    return Number(n || 0).toLocaleString('en-US');
+  }
+
+  /* الأيام المحجوزة كلياً فقط، وإلا يبقى اليوم قابلاً للحجز في فترته الحرّة. */
+  window.reservedDates = function (hallId, year, month) {
+    if (!online) return legacyReservedDates ? legacyReservedDates(hallId, year, month) : new Set();
+    var out = new Set();
+    var map = slotsFor(hallId);
+    Object.keys(map).forEach(function (d) {
+      if (!dayFreeSlots(hallId, d).length) out.add(d);
+    });
+    var legacy = (typeof hallDates !== 'undefined' && hallDates[hallId]) || {};
+    Object.keys(legacy).forEach(function (d) {
+      if (legacy[d] === 'غير متاح') out.add(d);
+      else if (legacy[d] === 'متاح') out.delete(d);
+    });
+    return out;
+  };
+
+  window.renderCalendar = function () {
+    if (!selectedHall) return;
+    var box = document.getElementById('availabilityCalendar');
+    if (!box) return;
+    var hallId = Number(selectedHall.id);
+    var y = calendarMonth.getFullYear();
+    var m = calendarMonth.getMonth();
+    var first = new Date(y, m, 1).getDay();
+    var total = new Date(y, m + 1, 0).getDate();
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    var html = '<div style="text-align:center;font-weight:900;margin-bottom:10px">' +
+      calendarMonth.toLocaleDateString('ar-YE', { month: 'long', year: 'numeric' }) + '</div>' +
+      '<div class="calendar-grid">' +
+      ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'].map(function (x) { return '<span>' + x + '</span>'; }).join('');
+    for (var i = 0; i < first; i += 1) html += '<span></span>';
+
+    for (var d = 1; d <= total; d += 1) {
+      var date = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+      var past = new Date(y, m, d) < today;
+      var free = dayFreeSlots(hallId, date);
+      var cls = selectedDate === date ? 'selected' : (free.length === 0 ? 'booked' : (free.length === 1 ? 'pending' : 'available'));
+      var dots = ['morning', 'evening'].map(function (s) {
+        var st = slotStateOf(hallId, date, s);
+        return '<i title="' + SLOT_AR[s] + ' — ' + SLOT_STATE_AR[st] + '" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + SLOT_COLOR[st] + '"></i>';
+      }).join('');
+      html += '<button class="day ' + cls + '" ' + (past || !free.length ? 'disabled' : '') +
+        ' onclick="window.eyhChooseDate(\'' + date + '\')" style="padding:4px 2px;line-height:1.05">' +
+        '<span style="display:block;font-weight:900;font-size:12px">' + d + '</span>' +
+        '<span style="display:flex;gap:3px;justify-content:center;margin-top:2px">' + dots + '</span></button>';
+    }
+    html += '</div>' +
+      '<div class="calendar-legend" style="margin-top:8px">' +
+      '<span><i class="legend-dot" style="background:#2f8f5b"></i>متاح</span>' +
+      '<span><i class="legend-dot" style="background:#d79322"></i>قيد المراجعة</span>' +
+      '<span><i class="legend-dot" style="background:#c94b4b"></i>محجوز</span>' +
+      '</div><p class="muted" style="font-size:10px;line-height:1.7;margin:6px 0 0">النقطة الأولى صباحي والثانية مسائي. اليوم اللي فيه فترة حرّة يبقى قابل للحجز.</p>';
+
+    box.innerHTML = html;
+  };
+
+  window.eyhChooseDate = function (date) {
+    selectedDate = date;
+    var free = selectedHall ? dayFreeSlots(Number(selectedHall.id), date) : [];
+    var sel = document.getElementById('bookSlot');
+    if (sel && free.length === 1) sel.value = free[0];
+    window.renderCalendar();
+    toast('تم اختيار ' + date + (free.length === 1 ? ' — الفترة المتاحة: ' + SLOT_AR[free[0]] : ' — اختر الفترة'));
+  };
+
+  var legacyStartBooking = window.startBooking;
+  window.startBooking = function () {
+    if (legacyStartBooking) legacyStartBooking();
+    var sel = document.getElementById('bookSlot');
+    if (sel && selectedHall && selectedDate) {
+      var free = dayFreeSlots(Number(selectedHall.id), selectedDate);
+      sel.value = free.length === 1 ? free[0] : 'full';
+    }
+  };
+
+  /* ═══════════════════════ لوحة المالك ═══════════════════════ */
+
+  var ownerTabKey = 'bookings';
+  var ownerCalendarCursor = new Date();
+  ownerCalendarCursor.setDate(1);
+
+  function ownerHallList() {
+    var list = myHalls();
+    if (user && user.role === 'admin' && !list.length) list = halls.slice();
+    return list;
+  }
+
+  function currentOwnerHall(list) {
+    var found = list.filter(function (h) { return Number(h.id) === Number(activeOwnerHallId); })[0];
+    return found || list[0];
+  }
+
+  function ownerBookingRows(hallId) {
+    return (bookings || []).filter(function (b) { return Number(b.venueId) === Number(hallId); });
+  }
+
+  window.renderOwner = function () {
+    if (!online) return legacyRenderOwner ? legacyRenderOwner.call(window) : null;
+    var host = document.getElementById('owner');
+    if (!host) return;
+    var list = ownerHallList();
+
+    if (!list.length) {
+      host.innerHTML = '<div class="admin-header"><div><b>بوابة أصحاب الصالات</b><small>إدارة طلبات صالتك ومواعيدها</small></div>' +
+        '<button class="pill" onclick="go(\'profile\')">خروج</button></div>' +
+        '<div class="empty">ما فيه صالة مربوطة بحسابك بعد.<br><button class="primary" style="margin-top:12px" onclick="openHallRequest()">اطلب إضافة صالتك</button></div>';
+      return;
+    }
+
+    var current = currentOwnerHall(list);
+    activeOwnerHallId = current.id;
+    writeLocal('eyh_active_owner', String(activeOwnerHallId));
+
+    var tabs = [
+      ['bookings', 'الحجوزات'], ['calendar', 'التقويم'], ['metrics', 'الإحصائيات'],
+      ['services', 'طلبات الخدمات'], ['edit', 'بيانات الصالة'],
+    ];
+
+    host.innerHTML =
+      '<div class="admin-header"><div><b>لوحة ' + esc(current.name) + '</b><small>الفترات والعربون والطلبات</small></div>' +
+      '<button class="pill" onclick="go(\'profile\')">خروج</button></div>' +
+      (list.length > 1
+        ? '<div class="form-card" style="margin-bottom:12px"><div class="field"><label>صالاتك (' + list.length + ')</label>' +
+          '<select id="ownerHallSelect" onchange="window.eyhSwitchHall(this.value)">' +
+          list.map(function (h) {
+            return '<option value="' + h.id + '"' + (Number(h.id) === Number(activeOwnerHallId) ? ' selected' : '') + '>' + esc(h.name) + ' — ' + esc(h.area) + '</option>';
+          }).join('') + '</select></div></div>'
+        : '') +
+      '<div class="admin-tabs">' +
+      tabs.map(function (t) {
+        return '<button class="admin-tab' + (ownerTabKey === t[0] ? ' active' : '') + '" onclick="window.eyhOwnerTab(\'' + t[0] + '\')">' + t[1] + '</button>';
+      }).join('') +
+      '</div><div id="ownerPanel"><div class="empty">…جارِ التحميل</div></div>';
+
+    renderOwnerTab();
+  };
+
+  window.eyhSwitchHall = function (id) {
+    activeOwnerHallId = Number(id);
+    writeLocal('eyh_active_owner', String(activeOwnerHallId));
+    hydrateHall(activeOwnerHallId).then(function () {
+      if (window.__eyhOwnerMetrics) delete window.__eyhOwnerMetrics;
+      window.renderOwner();
+    });
+  };
+
+  window.eyhOwnerTab = function (key) {
+    ownerTabKey = key;
+    window.renderOwner();
+  };
+
+  function ownerHeaderMetrics(list, current) {
+    var own = ownerBookingRows(current.id);
+    var confirmed = own.filter(function (b) { return b.status === 'مؤكد'; }).length;
+    var pending = own.filter(function (b) { return b.status === 'قيد المراجعة'; }).length;
+    var dueDeposits = own.filter(function (b) { return b.depositState === 'sent' || b.depositState === 'due'; }).length;
+    return '<div class="metric-grid">' +
+      '<div class="metric"><span>الطلبات</span><b>' + own.length + '</b></div>' +
+      '<div class="metric"><span>قيد المراجعة</span><b>' + pending + '</b></div>' +
+      '<div class="metric"><span>مؤكدة</span><b>' + confirmed + '</b></div>' +
+      '<div class="metric"><span>عربونات معلّقة</span><b>' + dueDeposits + '</b></div>' +
+      '</div>';
+  }
+
+  function renderOwnerTab() {
+    var panel = document.getElementById('ownerPanel');
+    if (!panel) return;
+    var list = ownerHallList();
+    var current = currentOwnerHall(list);
+    var head = ownerHeaderMetrics(list, current);
+
+    if (ownerTabKey === 'bookings') return panel.innerHTML = head + ownerBookingsHtml(current);
+    if (ownerTabKey === 'calendar') return panel.innerHTML = head + ownerCalendarHtml(current);
+    if (ownerTabKey === 'metrics') return panel.innerHTML = head + '<div id="ownerMetricsBox"><div class="empty">…جارِ حساب الإحصاءات</div></div>' + loadOwnerMetrics(current);
+    if (ownerTabKey === 'services') return panel.innerHTML = head + '<div id="ownerServicesBox"><div class="empty">…جارِ التحميل</div></div>' + loadOwnerServices();
+    return panel.innerHTML = head + ownerEditHtml(current);
+  }
+
+  /* ───────── الحجوزات: جدول كامل مع إجراءات وواتساب ───────── */
+
+  function ownerBookingsHtml(hall) {
+    var rows = ownerBookingRows(hall.id);
+    if (!rows.length) return '<div class="empty">ما فيه طلبات لهذه الصالة بعد.</div>';
+
+    var body = rows.map(function (b) {
+      var dep = Number(b.depositAmount || 0);
+      var state = b.depositState || 'none';
+      var depLabels = { none: 'بدون عربون', due: 'مستحق', sent: 'أُرسل', paid: 'مستلم', refunded: 'مُرجّع' };
+      var depCell = dep > 0
+        ? '<b>' + moneyNumber(dep) + '</b><div class="muted" style="font-size:10px">' + (depLabels[state] || state) + (b.depositRef ? ' · ' + esc(b.depositRef) : '') + '</div>'
+        : '<span class="muted">—</span>';
+
+      var actions = '';
+      if (b.status === 'قيد المراجعة') {
+        var canConfirm = dep === 0 || state === 'paid';
+        actions += canConfirm
+          ? '<button class="table-action" onclick="setBookingStatus(' + b.id + ',\'مؤكد\')">تأكيد</button> '
+          : '<button class="table-action" disabled title="التأكيد يفتح بعد استلام العربون">تأكيد</button> ';
+        actions += '<button class="table-action danger" onclick="window.eyhRejectBooking(' + b.id + ')">رفض</button> ';
+      }
+      if (dep > 0 && (state === 'due' || state === 'sent')) {
+        actions += '<button class="table-action" onclick="window.eyhDepositMark(' + b.id + ',\'paid\')">استلمت العربون</button> ';
+      }
+      if (dep > 0 && (state === 'sent' || state === 'paid')) {
+        actions += '<button class="table-action danger" onclick="window.eyhDepositMark(' + b.id + ',\'refunded\')">رجّعت العربون</button> ';
+      }
+      actions += '<button class="table-action" onclick="window.eyhMessageCustomer(' + b.id + ')">راسل واتساب</button>';
+
+      var statusCls = b.status === 'مؤكد' ? 'ok' : (b.status === 'مرفوض' || b.status === 'ملغى' ? 'no' : '');
+      return '<tr>' +
+        '<td dir="ltr">' + esc(b.date) + '</td>' +
+        '<td>' + esc(b.slotLabel || 'يوم كامل') + '</td>' +
+        '<td>' + esc(b.name || '') + '</td>' +
+        '<td dir="ltr">' + esc(b.phone || '') + '</td>' +
+        '<td>' + esc(b.guests || '—') + '</td>' +
+        '<td>' + moneyNumber(b.price) + '</td>' +
+        '<td>' + depCell + '</td>' +
+        '<td><span class="status ' + statusCls + '">' + esc(b.status) + '</span></td>' +
+        '<td style="white-space:nowrap">' + actions + '</td>' +
+        '</tr>';
+    }).join('');
+
+    return '<div class="section-card"><h3>حجوزات ' + esc(hall.name) + '</h3>' +
+      '<div class="table-wrap"><table><thead><tr>' +
+      '<th>التاريخ</th><th>الفترة</th><th>العميل</th><th>الجوال</th><th>الحضور</th><th>المبلغ</th><th>العربون</th><th>الحالة</th><th>إجراءات</th>' +
+      '</tr></thead><tbody>' + body + '</tbody></table></div>' +
+      '<p class="muted" style="font-size:10px;line-height:1.8;margin-top:8px">«استلمت العربون» يفتح زر التأكيد، و«راسل واتساب» يفتح واتساب برسالة جاهزة حسب حالة الطلب.</p></div>';
+  }
+
+  window.eyhRejectBooking = function (id) {
+    setBookingStatus(id, 'مرفوض');
+  };
+
+  /* ───────── التقويم: شهر كامل بدورتين لكل يوم + نطاق تواريخ ───────── */
+
+  function ownerCalendarHtml(hall) {
+    var y = ownerCalendarCursor.getFullYear();
+    var m = ownerCalendarCursor.getMonth();
+    var first = new Date(y, m, 1).getDay();
+    var total = new Date(y, m + 1, 0).getDate();
+    var hallId = Number(hall.id);
+
+    var head = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
+      '<button class="mini-btn" onclick="window.eyhCalMonth(-1)">‹ الشهر السابق</button>' +
+      '<b>' + ownerCalendarCursor.toLocaleDateString('ar-YE', { month: 'long', year: 'numeric' }) + '</b>' +
+      '<button class="mini-btn" onclick="window.eyhCalMonth(1)">الشهر التالي ›</button></div>';
+
+    var grid = '<div class="calendar-grid">' +
+      ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'].map(function (x) { return '<span>' + x + '</span>'; }).join('');
+    for (var i = 0; i < first; i += 1) grid += '<span></span>';
+    for (var d = 1; d <= total; d += 1) {
+      var date = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+      var parts = ['morning', 'evening'].map(function (s) {
+        var st = slotStateOf(hallId, date, s);
+        var label = s === 'morning' ? 'ص' : 'م';
+        return '<button title="' + SLOT_AR[s] + ' — ' + SLOT_STATE_AR[st] + ' (اضغط للتبديل)" ' +
+          'onclick="window.eyhCycleSlot(\'' + date + '\',\'' + s + '\')" ' +
+          'style="border:0;cursor:pointer;border-radius:5px;font-size:9px;font-weight:900;color:#fff;background:' + SLOT_COLOR[st] + ';padding:2px 0;width:100%">' + label + '</button>';
+      }).join('');
+      grid += '<div style="text-align:center;padding:2px"><div style="font-size:11px;font-weight:800">' + d + '</div>' +
+        '<div style="display:flex;gap:2px;margin-top:2px">' + parts + '</div></div>';
+    }
+    grid += '</div>';
+
+    var range = '<div class="form-grid" style="margin-top:14px">' +
+      '<div class="field"><label>من تاريخ</label><input type="date" id="ohRangeFrom"></div>' +
+      '<div class="field"><label>إلى تاريخ</label><input type="date" id="ohRangeTo"></div>' +
+      '<div class="field"><label>الفترة</label><select id="ohRangeSlot"><option value="full">اليوم كامل</option><option value="morning">صباحي</option><option value="evening">مسائي</option></select></div>' +
+      '<div class="field"><label>الحالة</label><select id="ohRangeState"><option value="available">متاح</option><option value="hold">قيد المراجعة</option><option value="booked">محجوز</option></select></div>' +
+      '</div><button class="primary full" style="margin-top:10px" onclick="window.eyhApplyRange()">طبّق على المدة المحددة</button>';
+
+    return '<div class="section-card"><h3>تقويم الفترات</h3>' +
+      '<p class="muted" style="font-size:11px;line-height:1.8;margin:0 0 8px">اضغط «ص» أو «م» على أي يوم لتبديل حالته: متاح → قيد المراجعة → محجوز. أو حدّد مدة كاملة وطبّقها مرة واحدة.</p>' +
+      head + grid +
+      '<div class="calendar-legend" style="margin-top:10px">' +
+      '<span><i class="legend-dot" style="background:#2f8f5b"></i>متاح</span>' +
+      '<span><i class="legend-dot" style="background:#d79322"></i>قيد المراجعة</span>' +
+      '<span><i class="legend-dot" style="background:#c94b4b"></i>محجوز</span></div>' +
+      range + '</div>';
+  }
+
+  window.eyhCalMonth = function (delta) {
+    ownerCalendarCursor = new Date(ownerCalendarCursor.getFullYear(), ownerCalendarCursor.getMonth() + delta, 1);
+    renderOwnerTab();
+  };
+
+  var SLOT_NEXT = { available: 'hold', hold: 'booked', booked: 'available' };
+
+  window.eyhCycleSlot = function (date, slot) {
+    var hallId = Number(activeOwnerHallId);
+    var next = SLOT_NEXT[slotStateOf(hallId, date, slot)] || 'available';
+    api('/api/halls/' + hallId + '/dates', { method: 'POST', body: { dates: [date], slot: slot, state: next } })
+      .then(function () { return hydrateHall(hallId); })
+      .then(function () {
+        renderOwnerTab();
+        toast('يوم ' + date + ' — ' + SLOT_AR[slot] + ': ' + SLOT_STATE_AR[next]);
+      })
+      .catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نحدّث الموعد'); });
+  };
+
+  window.eyhApplyRange = function () {
+    var hallId = Number(activeOwnerHallId);
+    var from = val('ohRangeFrom');
+    var to = val('ohRangeTo') || from;
+    var slot = val('ohRangeSlot') || 'full';
+    var state = val('ohRangeState') || 'booked';
+    if (!from) { toast('حدد تاريخ البداية'); return; }
+    var start = new Date(from + 'T12:00:00');
+    var end = new Date(to + 'T12:00:00');
+    if (end < start) { toast('تاريخ النهاية لازم يكون بعد البداية'); return; }
+    var dates = [];
+    for (var d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      dates.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+      if (dates.length > 400) break;
+    }
+    api('/api/halls/' + hallId + '/dates', { method: 'POST', body: { dates: dates, slot: slot, state: state } })
+      .then(function () { return hydrateHall(hallId); })
+      .then(function () {
+        renderOwnerTab();
+        toast('تم تحديث ' + dates.length + ' موعد — ' + SLOT_AR[slot] + ': ' + SLOT_STATE_AR[state]);
+      })
+      .catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نحدّث المواعيد'); });
+  };
+
+  /* ───────── الإحصائيات: أعمدة CSS لآخر 30 يوم ───────── */
+
+  function cssBars(list, color) {
+    var max = Math.max.apply(null, list.map(function (d) { return d.count; }).concat([1]));
+    var bars = list.map(function (d) {
+      var h = Math.max(3, Math.round((d.count / max) * 70));
+      return '<div title="' + d.date + ' — ' + d.count + '" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px">' +
+        '<span style="font-size:8px;color:#806b70">' + (d.count || '') + '</span>' +
+        '<i style="display:block;width:100%;border-radius:3px 3px 0 0;background:' + color + ';height:' + h + 'px"></i></div>';
+    }).join('');
+    return '<div style="display:flex;align-items:flex-end;gap:3px;height:96px">' + bars + '</div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:9px;color:#806b70;margin-top:4px">' +
+      '<span dir="ltr">' + list[0].date + '</span><span dir="ltr">' + list[list.length - 1].date + '</span></div>';
+  }
+
+  function loadOwnerMetrics(hall) {
+    var hallId = Number(hall.id);
+    api('/api/owner/metrics?hall_id=' + hallId)
+      .then(function (data) {
+        var box = document.getElementById('ownerMetricsBox');
+        if (!box) return;
+        var pct = Math.round(Number(data.confirmed_ratio || 0) * 100);
+        box.innerHTML =
+          '<div class="metric-grid">' +
+          '<div class="metric"><span>مشاهدات آخر 30 يوم</span><b>' + data.views.total + '</b></div>' +
+          '<div class="metric"><span>طلبات</span><b>' + data.requests.total + '</b></div>' +
+          '<div class="metric"><span>نسبة التأكيد</span><b>' + pct + '%</b></div>' +
+          '<div class="metric"><span>متوسط السعر</span><b>' + moneyNumber(data.avg_price) + '</b></div>' +
+          '</div>' +
+          '<div class="section-card"><h3>المشاهدات اليومية</h3>' + cssBars(data.views.by_day, '#b5644b') +
+          '<p class="muted" style="font-size:10px;margin-top:6px">تُحتسب مرة واحدة لكل زائر في اليوم (هاش IP + المتصفح، بلا تخزين لأي منهما).</p></div>' +
+          '<div class="section-card"><h3>الطلبات اليومية</h3>' + cssBars(data.requests.by_day, '#2f8f5b') + '</div>' +
+          '<div class="section-card"><h3>ملخص</h3><div class="table-wrap"><table><tbody>' +
+          '<tr><th>حجوزات مؤكدة</th><td>' + data.confirmed + '</td></tr>' +
+          '<tr><th>قيد المراجعة</th><td>' + data.pending + '</td></tr>' +
+          '<tr><th>قيمة الحجوزات المؤكدة</th><td>' + moneyNumber(data.confirmed_value) + ' ريال</td></tr>' +
+          '<tr><th>عربونات مستلمة</th><td>' + moneyNumber(data.deposits.paid_amount) + ' ريال</td></tr>' +
+          '<tr><th>عربونات بانتظار الاستلام</th><td>' + (data.deposits.sent + data.deposits.due) + '</td></tr>' +
+          '</tbody></table></div>' +
+          '<p class="muted" style="font-size:10px;margin-top:6px">من ' + data.range.from + ' إلى ' + data.range.to + '</p></div>';
+      })
+      .catch(function (err) {
+        var box = document.getElementById('ownerMetricsBox');
+        if (box) box.innerHTML = '<div class="empty">ما قدرنا نجيب الإحصاءات: ' + esc(err.message || '') + '</div>';
+      });
+    return '';
+  }
+
+  /* ───────── طلبات الخدمات: نفس عربون الصالة لمقدم الخدمة ───────── */
+
+  function loadOwnerServices() {
+    api('/api/service-requests/mine?as=provider')
+      .then(function (data) {
+        var box = document.getElementById('ownerServicesBox');
+        if (!box) return;
+        var rows = data.requests || [];
+        if (!rows.length) {
+          box.innerHTML = '<div class="empty">ما فيه طلبات خدمات على خدماتك بعد.</div>';
+          return;
+        }
+        var body = rows.map(function (r) {
+          var dep = Number(r.deposit_amount || 0);
+          var state = r.deposit_state || 'none';
+          var labels = { none: 'بدون رسوم', due: 'مستحقة', sent: 'أُرسلت', paid: 'مستلمة', refunded: 'مُرجّعة' };
+          var actions = '';
+          if (r.status === 'قيد المراجعة' || r.status === 'requested') {
+            actions += (dep === 0 || state === 'paid')
+              ? '<button class="table-action" onclick="window.eyhServiceStatus(' + r.id + ',\'confirmed\')">تأكيد</button> '
+              : '<button class="table-action" disabled title="التأكيد بعد استلام الرسوم">تأكيد</button> ';
+            actions += '<button class="table-action danger" onclick="window.eyhServiceStatus(' + r.id + ',\'rejected\')">رفض</button> ';
+          }
+          if (dep > 0 && (state === 'due' || state === 'sent')) {
+            actions += '<button class="table-action" onclick="window.eyhServiceDeposit(' + r.id + ',\'paid\')">استلمت الرسوم</button> ';
+          }
+          if (dep > 0 && (state === 'sent' || state === 'paid')) {
+            actions += '<button class="table-action danger" onclick="window.eyhServiceDeposit(' + r.id + ',\'refunded\')">رجّعت الرسوم</button> ';
+          }
+          var wa = String(r.customer_phone || '').replace(/\D/g, '');
+          if (wa) {
+            var msg = 'السلام عليكم ' + (r.customer_name || '') + '، بخصوص طلبك على ' + (r.service_title || 'خدمتنا') + ' يوم ' + r.date + ' (' + (r.slot_label || '') + '): بنراجعه ونرد عليك بالخبر الأكيد في أقرب وقت.';
+            actions += '<button class="table-action" onclick="window.open(\'https://wa.me/967' + wa.replace(/^967/, '') + '?text=' + encodeURIComponent(msg) + '\',\'_blank\',\'noopener\')">راسل واتساب</button>';
+          }
+          return '<tr><td dir="ltr">' + esc(r.date) + '</td><td>' + esc(r.slot_label || '') + '</td>' +
+            '<td>' + esc(r.customer_name || '') + '</td><td dir="ltr">' + esc(r.customer_phone || '') + '</td>' +
+            '<td>' + esc(r.service_title || '') + '</td><td>' + moneyNumber(dep) + '<div class="muted" style="font-size:10px">' + (labels[state] || state) + '</div></td>' +
+            '<td>' + esc(r.status) + '</td><td style="white-space:nowrap">' + actions + '</td></tr>';
+        }).join('');
+        box.innerHTML = '<div class="section-card"><h3>طلبات الخدمات ورسوم الحجز</h3><div class="table-wrap"><table><thead><tr>' +
+          '<th>التاريخ</th><th>الفترة</th><th>العميل</th><th>الجوال</th><th>الخدمة</th><th>رسوم الحجز</th><th>الحالة</th><th>إجراءات</th>' +
+          '</tr></thead><tbody>' + body + '</tbody></table></div></div>';
+      })
+      .catch(function (err) {
+        var box = document.getElementById('ownerServicesBox');
+        if (box) box.innerHTML = '<div class="empty">' + esc(err.message || 'ما قدرنا نجيب طلبات الخدمات') + '</div>';
+      });
+    return '';
+  }
+
+  window.eyhServiceStatus = function (id, status) {
+    api('/api/service-requests/' + id, { method: 'PATCH', body: { status: status } })
+      .then(function () { return loadOwnerServices(), toast('تم تحديث طلب الخدمة'); })
+      .catch(function (err) { toast(err.message || 'ما قدرنا نحدّث الطلب'); });
+  };
+
+  window.eyhServiceDeposit = function (id, action) {
+    api('/api/service-requests/' + id + '/deposit', { method: 'POST', body: { action: action } })
+      .then(function () { return loadOwnerServices(), toast(action === 'paid' ? 'تم تسجيل استلام الرسوم' : 'تم رجيع الرسوم'); })
+      .catch(function (err) { toast(err.message || 'ما قدرنا نسجل الرسوم'); });
+  };
+
+  /* ───────── بيانات الصالة: السعر والعربون والمنطقة والوصف ───────── */
+
+  function ownerEditHtml(h) {
+    return '<div class="section-card"><h3>بيانات ' + esc(h.name) + '</h3>' +
+      '<div class="form-grid">' +
+      '<div class="field full"><label>اسم الصالة</label><input id="ohName" value="' + esc(h.name) + '"></div>' +
+      '<div class="field"><label>المنطقة</label><input id="ohArea" value="' + esc(h.area) + '"></div>' +
+      '<div class="field"><label>الهاتف</label><input id="ohPhone" inputmode="tel" value="' + esc(h.phone || '') + '"></div>' +
+      '<div class="field"><label>السعة</label><input id="ohCapacity" type="number" value="' + Number(h.capacity) + '"></div>' +
+      '<div class="field"><label>السعر يبدأ من (ريال)</label><input id="ohPrice" type="number" value="' + Number(h.price) + '"></div>' +
+      '<div class="field"><label>العربون (ريال)</label><input id="ohDeposit" type="number" min="0" value="' + Number(h.deposit || 0) + '"></div>' +
+      '<p class="muted" style="font-size:10px;line-height:1.8;grid-column:1/-1;margin:-4px 0 4px">العربون يُحوّل يدوياً على جيب أو ONE Cash على رقم الصالة، وما ينأكد أي حجز قبل ما تسجّل استلامه. اكتب 0 إذا ما تطلب عربون.</p>' +
+      '<div class="field full"><label>الخدمات (افصل بفاصلة)</label><input id="ohServices" value="' + esc((h.features || []).join('، ')) + '"></div>' +
+      '<div class="field full"><label>نبذة</label><textarea id="ohDesc" rows="3">' + esc(h.desc || '') + '</textarea></div>' +
+      '</div><button class="primary full" onclick="window.saveOwnerHall()">حفظ التعديلات على الخادم</button></div>';
+  }
+
+  /* ═══════════════════════ الإقلاع ═══════════════════════ */
 
 
   if (document.readyState === 'loading') {
