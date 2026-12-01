@@ -700,7 +700,7 @@ html.eyh-onb-open,html.eyh-onb-open body{overflow:hidden}
 
 /* دخول عناصر القوائم: رفع ١٢px + تلاشي، تدرّج ٤٠ms */
 @keyframes eyhRise12{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:none}}
-.eyh-rise{animation:eyhRise12 .32s var(--eyh-out) both;animation-delay:calc(var(--eyh-i,0) * 40ms)}
+.eyh-rise{animation:eyhRise12 .32s var(--eyh-out) both!important;animation-delay:calc(var(--eyh-i,0) * 40ms)!important}
 
 /* نبض شرائح الحالة والعربون عند التغيّر */
 @keyframes eyhPulse{0%{transform:scale(1)}40%{transform:scale(1.055)}70%{transform:scale(.99)}100%{transform:scale(1)}}

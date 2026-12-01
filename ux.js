@@ -1024,7 +1024,7 @@
   function stagger(container) {
     if (!container || container.nodeType !== 1) return;
     var kids = container.children;
-    for (var i = 0; i < kids.length && i < 12; i += 1) {
+    for (var i = 0; i < kids.length; i += 1) {
       var k = kids[i];
       if (k.classList.contains('eyh-grp') || k.classList.contains('eyh-empty')) continue;
       k.style.setProperty('--eyh-i', String(Math.min(i, 9)));
@@ -1044,32 +1044,43 @@
     });
   }
 
-  function countUp(el, target, suffix) {
-    if (!el) return;
+  function fmtNum(v, decimals) {
+    return v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  }
+
+  function countUp(el, target, decimals, before, after) {
     var start = performance.now();
     var dur = 320;
-    var from = 0;
     function step(now) {
       var p = Math.min(1, (now - start) / dur);
       var eased = 1 - Math.pow(1 - p, 3);
-      var v = Math.round(from + (target - from) * eased);
-      el.textContent = v.toLocaleString('en-US') + (suffix || '');
+      var v = target * eased;
+      el.textContent = before + fmtNum(v, decimals) + after;
       if (p < 1) requestAnimationFrame(step);
+      else el.textContent = before + fmtNum(target, decimals) + after;
     }
     requestAnimationFrame(step);
   }
 
+  /* يعدّ الأرقام الظاهرة في بطاقات الإحصاء من صفر إلى قيمتها، مع حفظ
+     العلامات العشرية والنص حول الرقم (ريال، شخص، ★ …) */
   function animateStats() {
     var stats = document.querySelectorAll('#detailContent .stat b');
     for (var i = 0; i < stats.length; i += 1) {
       var el = stats[i];
-      var txt = String(el.textContent || '').trim();
-      var numText = txt.replace(/[^\d]/g, '');
-      if (!numText || numText.length > 7) continue;
-      var suffix = txt.replace(/[\d,٬\s]/g, '');
-      if (el.dataset.eyhCounted === txt) continue;
-      el.dataset.eyhCounted = txt;
-      countUp(el, Number(numText), suffix);
+      var full = String(el.dataset.eyhFull || el.textContent || '');
+      var m = full.match(/([\d٬,]+(?:\.\d+)?)/);
+      if (!m) continue;
+      var numText = m[1];
+      var value = Number(numText.replace(/[٬,]/g, ''));
+      if (!isFinite(value) || value > 9999999) continue;
+      if (el.dataset.eyhDone === String(value)) continue;
+      var decimals = (numText.split('.')[1] || '').length;
+      var before = full.slice(0, m.index);
+      var after = full.slice(m.index + numText.length);
+      if (!el.dataset.eyhFull) el.dataset.eyhFull = full;
+      el.dataset.eyhDone = String(value);
+      countUp(el, value, decimals, before, after);
     }
   }
 
