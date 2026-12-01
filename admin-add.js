@@ -61,6 +61,8 @@
   /* ── التحقق قبل الإرسال ── */
   function yemenPhone(v) {
     var d = String(v || '').replace(/[^\d]/g, '');
+    /* رقم دخول محجوز (77709xxxxx، عشرة أرقام) يبقى كما هو — ما يظهر للعملاء. */
+    if (/^77709\d{5}$/.test(d)) return d;
     if (d.indexOf('00967') === 0) d = d.slice(5);
     else if (d.indexOf('967') === 0 && d.length > 9) d = d.slice(3);
     if (d.charAt(0) === '0') d = d.slice(1);
