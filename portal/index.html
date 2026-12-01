@@ -2,11 +2,11 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#f8f0eb">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://eyheen-ursak-backend.onrender.com; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://eyheen-ursak-backend.onrender.com; base-uri 'self'; form-action 'self'">
-<title>دخول الشركاء — مناسباتك</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://eyheen-ursak-backend.onrender.com; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://eyheen-ursak-backend.onrender.com; frame-src 'self'; child-src 'self'; base-uri 'self'; form-action 'self'">
+<title>بوابة الشركاء — مناسباتك</title>
 <link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png">
 <link rel="apple-touch-icon" href="../assets/icon-192.png">
 <style>
@@ -21,6 +21,7 @@
 html,body{margin:0;padding:0}
 body{min-height:100vh;background:linear-gradient(180deg,#fcf7f3 0%,#f6eee9 100%);color:var(--ink);font-family:'Tajawal',Tahoma,Arial,sans-serif;font-size:14px;line-height:1.8;-webkit-font-smoothing:antialiased}
 .wrap{max-width:460px;margin:0 auto;padding:22px 16px 40px}
+[hidden]{display:none!important}
 .brand{display:flex;align-items:center;gap:10px;margin:6px 2px 20px}
 .brand img{width:40px;height:40px;border-radius:14px;box-shadow:0 5px 14px #d76e8040}
 .brand b{font-family:'Amiri',serif;font-weight:700;font-size:19px;color:var(--coral2)}
@@ -54,16 +55,38 @@ body{min-height:100vh;background:linear-gradient(180deg,#fcf7f3 0%,#f6eee9 100%)
 .muted{color:var(--muted)}
 a.plain{display:block;text-align:center;text-decoration:none}
 b.eyh-wordmark{font-family:'Amiri',serif;font-weight:700;color:#7a3247;letter-spacing:.2px}
+.checking{display:flex;align-items:center;justify-content:center;gap:10px;min-height:60vh;color:var(--muted);font-size:13px}
+.spinner{width:18px;height:18px;border:2px solid #e6d6d1;border-top-color:var(--coral);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── قشرة البوابة: الهيدر + اللوحة داخل إطارها ── */
+body.in-shell{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column;background:#f8f0eb}
+.shell{display:flex;flex-direction:column;flex:1;min-height:0}
+.shell-bar{flex:none;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:calc(8px + env(safe-area-inset-top)) 13px 8px;background:rgba(255,252,250,.97);border-bottom:1px solid var(--line);
+  box-shadow:0 4px 16px rgba(65,31,45,.06);backdrop-filter:blur(12px)}
+.who{display:flex;align-items:center;gap:9px;min-width:0}
+.who img{width:34px;height:34px;border-radius:12px;flex:none;box-shadow:0 4px 12px #d76e8033}
+.who b{display:block;font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.5;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who small{display:block;font-size:10px;color:var(--coral2);font-weight:500;line-height:1.6}
+.bar-actions{display:flex;align-items:center;gap:8px;flex:none}
+.bar-actions .out{border:1px solid #e9c9c5;background:#fff6f4;color:#a8445c;border-radius:12px;font:inherit;font-weight:700;font-size:11.5px;padding:9px 11px;cursor:pointer;transition:transform .18s var(--eyh-spring)}
+.bar-actions .out:active{transform:scale(.97)}
+.bar-actions .browse{color:var(--muted);font-size:10.5px;font-weight:500;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.frame-wrap{position:relative;flex:1;min-height:0;background:#f8f0eb}
+.frame-wrap iframe{display:block;width:100%;height:100%;border:0;background:#f8f0eb}
+@media (max-width:389px){.who b{max-width:112px}.bar-actions .browse{font-size:10px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<main class="wrap">
-  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>دخول الشركاء · كل مناسبتك في مكان واحد</small></div></div>
+
+<main class="wrap" id="loginView">
+  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · كل مناسبتك في مكان واحد</small></div></div>
 
   <div class="head">
     <h1>دخول لوحة الشركاء</h1>
-    <p>حساب واحد لكل الأدوار: بعد الدخول تفتح لوحتك حسب نوع حسابك — صالة، مقدّم خدمة، أو إدارة المنصة.</p>
+    <p>حساب واحد لكل الأدوار: بعد الدخول تفتح لوحتك هنا داخل البوابة — صالة، مقدّم خدمة، أو إدارة المنصة.</p>
   </div>
 
   <section class="card" id="loginCard">
@@ -71,7 +94,7 @@ b.eyh-wordmark{font-family:'Amiri',serif;font-weight:700;color:#7a3247;letter-sp
     <div class="err" id="err" role="alert"></div>
     <div class="field"><label for="phone">رقم الهاتف المسجّل</label><input id="phone" inputmode="tel" autocomplete="username" placeholder="7xxxxxxxx"></div>
     <div class="field"><label for="pin">الرمز السري (4 إلى 6 أرقام)</label><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••"></div>
-    <button class="btn" id="submit" onclick="login()">دخول</button>
+    <button class="btn" id="submit" type="button">دخول</button>
     <p class="hint">ما فيه رسائل تحقق SMS في هذه المرحلة — رمزك السري هو اللي يحمي حسابك، لا تشاركه مع أحد.</p>
   </section>
 
@@ -83,16 +106,122 @@ b.eyh-wordmark{font-family:'Amiri',serif;font-weight:700;color:#7a3247;letter-sp
   <p class="foot">ما عندك حساب شركاء؟ <a href="../">افتح تطبيق العملاء</a></p>
 </main>
 
+<div class="wrap" id="checkView" hidden>
+  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · كل مناسبتك في مكان واحد</small></div></div>
+  <div class="checking"><span class="spinner"></span><span>نتحقق من جلستك…</span></div>
+</div>
+
+<main class="wrap" id="customerView" hidden>
+  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · كل مناسبتك في مكان واحد</small></div></div>
+  <section class="card no-panel" id="customerCard"></section>
+</main>
+
+<div class="shell" id="shellView" hidden>
+  <header class="shell-bar">
+    <div class="who">
+      <img src="../assets/icon-192.png" alt="مناسباتك">
+      <div><b id="whoName">—</b><small id="whoRole">—</small></div>
+    </div>
+    <div class="bar-actions">
+      <a class="browse" href="../" id="browseLink">تصفح التطبيق</a>
+      <button class="out" id="outBtn" type="button">خروج من البوابة</button>
+    </div>
+  </header>
+  <div class="frame-wrap"><iframe id="panelFrame" src="about:blank" title="لوحة الشريك" referrerpolicy="same-origin" allow="clipboard-write"></iframe></div>
+</div>
+
 <script>
 (function () {
+  'use strict';
+
   var BASE = 'https://eyheen-ursak-backend.onrender.com';
+  var TOKEN_KEY = 'eyh_token';
+  var USER_KEY = 'eyh_user';
   var PANEL_BY_ROLE = { owner: 'owner', provider: 'provider', admin: 'admin' };
+  var ROLE_LABEL = { owner: 'صاحب صالة', provider: 'مقدّم خدمة', admin: 'إدارة المنصة' };
+
+  var VIEWS = ['loginView', 'checkView', 'customerView', 'shellView'];
 
   function $(id) { return document.getElementById(id); }
-  function showErr(msg) { var e = $('err'); e.textContent = msg; e.classList.add('show'); }
-  function hideErr() { $('err').classList.remove('show'); }
+  function show(view) {
+    VIEWS.forEach(function (id) { var el = $(id); if (el) el.hidden = id !== view; });
+    document.body.classList.toggle('in-shell', view === 'shellView');
+  }
+  function read(key) { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } }
+  function write(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* ممتلئ أو خاص */ } }
+  function drop(key) { try { localStorage.removeItem(key); } catch (e) { /* تجاهل */ } }
+  function showErr(msg) { var e = $('err'); if (!e) return; e.textContent = msg; e.classList.add('show'); }
+  function hideErr() { var e = $('err'); if (e) e.classList.remove('show'); }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
 
-  window.login = function () {
+  /* ── قشرة اللوحة ── */
+
+  function stopFrame() {
+    var f = $('panelFrame');
+    if (f) f.src = 'about:blank';
+  }
+
+  function showShell(user) {
+    var panel = PANEL_BY_ROLE[user && user.role];
+    if (!panel) { showCustomer(user || {}); return; }
+    $('whoName').textContent = (user && user.name) || 'شريك';
+    $('whoRole').textContent = ROLE_LABEL[user.role] || panel;
+    var frame = $('panelFrame');
+    var src = '../?embed=' + panel;
+    if (frame.getAttribute('src') !== src) frame.src = src;
+    show('shellView');
+    try { history.replaceState({ portal: panel }, '', location.pathname); } catch (e) { /* تجاهل */ }
+  }
+
+  /** حساب عميل: نعاتبه بلطف ونبقى داخل البوابة — لا ندخله التطبيق تلقائياً. */
+  function showCustomer(user) {
+    $('customerCard').innerHTML =
+      '<div class="ring">♡</div>' +
+      '<h2>حسابك حساب عميل</h2>' +
+      '<p>أهلاً ' + esc(user.name || '') + ' — حسابك ما له لوحة شركاء، وكل حجوزاتك وطلباتك في تطبيق مناسباتك.<br>' +
+      'لو عندك صالة أو نشاط وتحتاج لوحة، قدّم طلب انضمام من صفحة الدخول.</p>' +
+      '<a class="btn plain" href="../">تصفح التطبيق</a>' +
+      '<p class="hint" style="margin-top:12px"><a href="#" id="switchAccount" style="color:var(--coral2);font-weight:700">دخول بحساب شريك آخر</a></p>';
+    var sw = $('switchAccount');
+    if (sw) sw.onclick = function (ev) { ev.preventDefault(); logout(); };
+    show('customerView');
+  }
+
+  function logout() {
+    drop(TOKEN_KEY); drop(USER_KEY);
+    stopFrame();
+    hideErr();
+    var pin = $('pin'); if (pin) pin.value = '';
+    show('loginView');
+    try { history.replaceState(null, '', location.pathname); } catch (e) { /* تجاهل */ }
+  }
+
+  /* ── الجلسة ── */
+
+  function checkSession() {
+    var token = read(TOKEN_KEY);
+    if (!token) { show('loginView'); return; }
+    show('checkView');
+    fetch(BASE + '/api/auth/me', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        var user = data && data.user ? data.user : null;
+        if (!user) { drop(TOKEN_KEY); drop(USER_KEY); show('loginView'); return; }
+        write(USER_KEY, JSON.stringify(user));
+        if (PANEL_BY_ROLE[user.role]) showShell(user);
+        else showCustomer(user);
+      })
+      .catch(function () {
+        show('loginView');
+        showErr('ما قدرنا نتحقق من جلستك — تأكد من الاتصال وحدّث الصفحة.');
+      });
+  }
+
+  function login() {
     hideErr();
     var phone = String($('phone').value || '').replace(/[^\d+]/g, '').trim();
     var pin = String($('pin').value || '').trim();
@@ -116,46 +245,50 @@ b.eyh-wordmark{font-family:'Amiri',serif;font-weight:700;color:#7a3247;letter-sp
     }).then(function (out) {
       if (!out.ok) throw new Error(out.data.error || 'الرقم أو الرمز السري غير صحيح');
       var user = out.data.user || {};
-      var panel = PANEL_BY_ROLE[user.role];
-      try {
-        localStorage.setItem('eyh_token', out.data.token);
-        localStorage.setItem('eyh_user', JSON.stringify(user));
-      } catch (e) { /* التخزين ممتلئ أو خاص */ }
-      if (!panel) return noPanel(user);
-      btn.textContent = 'نفتح لوحتك…';
-      location.replace('../?panel=' + panel);
+      write(TOKEN_KEY, out.data.token);
+      write(USER_KEY, JSON.stringify(user));
+      btn.disabled = false;
+      btn.textContent = 'دخول';
+      if (PANEL_BY_ROLE[user.role]) showShell(user);
+      else showCustomer(user);
       return null;
     }).catch(function (err) {
       btn.disabled = false;
       btn.textContent = 'دخول';
       showErr(err.message || 'ما قدرنا ندخّلك، جرّب من جديد');
     });
-  };
-
-  /** حساب عميل: نعاتبه بلطف ونرجّعه للتطبيق — بلا أي لوحة. */
-  function noPanel(user) {
-    $('loginCard').innerHTML =
-      '<div class="no-panel"><div class="ring">♡</div>' +
-      '<h2>حسابك حساب عميل</h2>' +
-      '<p>أهلاً ' + esc(user.name || '') + ' — حسابك ما له لوحة شركاء، وكل حجوزاتك وطلباتك في تطبيق مناسباتك.<br>' +
-      'لو عندك صالة أو نشاط وتحتاج لوحة، قدّم طلب انضمام من الأسفل.</p>' +
-      '<a class="btn plain" href="../">افتح تطبيق العملاء</a></div>';
   }
 
-  function esc(v) {
-    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
+  $('submit').addEventListener('click', login);
+  $('outBtn').addEventListener('click', logout);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !$('loginView').hidden) { e.preventDefault(); login(); }
+  });
 
-  document.addEventListener('keydown', function (e) { if (e.key === 'Enter') window.login(); });
+  /* لوحة داخل الإطار تطلب الخروج أو تبلغنا أن الجلسة ما تفتح لها لوحة. */
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin) return;
+    var d = e.data || {};
+    if (d.type === 'eyh:portal-logout') { logout(); }
+    if (d.type === 'eyh:portal-denied') {
+      drop(TOKEN_KEY); drop(USER_KEY);
+      stopFrame();
+      show('loginView');
+      showErr('هذه الجلسة ما لها لوحة شركاء — سجّل دخولك من جديد.');
+    }
+  });
 
-  // مسار غير معروف تحت /portal لا يعرض شيئاً — والصفحة الأساسية وحدها هي المدخل.
+  /* مسار غير معروف تحت /portal لا يعرض شيئاً — والصفحة الأساسية وحدها هي المدخل. */
   var path = location.pathname.replace(/\/+$/, '');
   if (path && path !== '/portal' && path !== '/portal/index.html') {
-    document.querySelector('main').innerHTML = '<div class="card" style="text-align:center"><h2>الصفحة غير موجودة</h2>' +
+    show('loginView');
+    $('loginView').innerHTML = '<div class="brand"><img src="../assets/icon-192.png" alt=""><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · كل مناسبتك في مكان واحد</small></div></div>' +
+      '<div class="card" style="text-align:center"><h2>الصفحة غير موجودة</h2>' +
       '<p class="muted" style="font-size:12px">الرابط اللي فتحته ما موجود. <a href="./" style="color:var(--coral2);font-weight:700">ارجع لصفحة دخول الشركاء</a></p></div>';
+    return;
   }
+
+  checkSession();
 })();
 </script>
 </body>

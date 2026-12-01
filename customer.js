@@ -20,6 +20,20 @@
   var PORTAL = './portal/';
   var PANELS = { admin: 'admin', owner: 'owner', provider: 'provider' };
 
+  /* وضع البوابة: الصفحة تُفتح داخل إطار /portal (?embed=role) فتعرض اللوحة وحدها.
+     في التطبيق العادي لا يُرسم أي لوحة أبداً — مدخل الشركاء الوحيد هو /portal. */
+  var EMBED = (function () {
+    var m = /[?&]embed=([^&#]*)/.exec(location.search || '');
+    var role = m ? decodeURIComponent(m[1]) : '';
+    return PANELS[role] ? role : '';
+  })();
+
+  function postToPortal(type) {
+    try {
+      if (window.parent && window.parent !== window) window.parent.postMessage({ type: type }, location.origin);
+    } catch (e) { /* تجاهل */ }
+  }
+
   function read(key, fallback) { try { var v = localStorage.getItem(key); return v === null ? fallback : v; } catch (e) { return fallback; } }
   function write(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* ممتلئ أو خاص */ } }
   function drop(key) { try { localStorage.removeItem(key); } catch (e) { /* تجاهل */ } }
@@ -77,6 +91,7 @@
     myRole().then(function (user) {
       var allowed = Boolean(user) && (user.role === panel || (panel !== 'admin' && user.role === 'admin'));
       if (!allowed) {
+        if (EMBED) { postToPortal('eyh:portal-denied'); return; }
         toast('هذه اللوحة لحسابات الشركاء فقط');
         partnerSheet(panel);
         return;
@@ -90,7 +105,17 @@
 
   /* go() المحصّن: لوحات الشركاء تمر بالحارس، وبقية الشاشات زي ما هي. */
   window.go = function (id) {
-    if (PANELS[id]) return openPanel(id);
+    if (PANELS[id]) {
+      // التطبيق العادي ما يرسم أي لوحة: البوابة /portal هي المدخل الوحيد.
+      if (EMBED) return openPanel(id);
+      partnerSheet(id);
+      return;
+    }
+    if (EMBED) {
+      // داخل البوابة ما فيه شاشات عميل: «خروج/رجوع» في اللوحة ترجّع للبوابة.
+      if (id === 'profile' || id === 'home') postToPortal('eyh:portal-logout');
+      return;
+    }
     var out = legacyGo.apply(this, arguments);
     if (id === 'favorites') renderFavorites();
     if (id === 'account') renderAccount();
@@ -298,10 +323,15 @@
   }
 
   function boot() {
+    if (EMBED) {
+      // إطار البوابة: اللوحة فقط، والتحقق من الدور من الخادم قبل الرسم.
+      openPanel(EMBED);
+      return;
+    }
     var panel = query('panel');
     if (panel) {
-      cleanQuery();
-      if (PANELS[panel]) openPanel(panel);
+      // روابط قديمة (?panel=…): اللوحات ما تُفتح داخل التطبيق — نحوّل للبوابة.
+      location.replace(PORTAL);
       return;
     }
     var join = query('join');
