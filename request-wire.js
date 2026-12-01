@@ -223,6 +223,12 @@
     });
   }
 
+  function estimatePrice(req, payload) {
+    var n = Number(req.price || payload.price || 0);
+    if (n > 0) return money(n) + ' ريال';
+    return 'حسب الطلب';
+  }
+
   function confirmSheet(req, payload) {
     var depState = req.deposit_state || 'none';
     var depAmount = Number(req.deposit_amount || 0);
@@ -237,7 +243,7 @@
       row('التاريخ', esc(req.date || payload.date)) +
       row('الفترة', esc(SLOT_TEXT[req.slot] || SLOT_TEXT.full)) +
       (req.guests ? row('الضيوف', esc(String(req.guests))) : '') +
-      row('السعر التقديري', money(req.price || payload.price) + ' ريال') +
+      row('السعر التقديري', estimatePrice(req, payload)) +
       row('حالة الطلب', '<span class="status">' + esc(statusLine) + '</span>') +
       row('العربون', '<span class="eyh-req-dep' + (depState === 'due' ? ' due' : depState === 'paid' ? ' ok' : '') + '">' + esc(depLine) + '</span>');
 
