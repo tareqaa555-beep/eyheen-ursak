@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#fff9f5"><title>ايحين عرسك؟</title><link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png"><link rel="apple-touch-icon" href="assets/icon-192.png"><link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="ايحين عرسك؟">
+<meta charset="utf-8"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#fff9f5"><title>ايحين عرسك؟</title><link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png"><link rel="apple-touch-icon" href="assets/icon-192.png"><link rel="manifest" href="manifest.webmanifest"><link rel="preload" as="image" href="assets/icon-192.png" type="image/png" fetchpriority="high"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="ايحين عرسك؟">
 
 
 
@@ -268,7 +268,7 @@ button:active,.pill:active,.admin-tab:active,.mini-btn:active,.icon-btn:active,.
 </style>
 </head>
 <body>
-<header class="appbar"><div class="brand"><div class="logo" aria-label="شعار ايحين عرسك"><img src="assets/icon-192.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:14px"></div><span>ايحين عرسك؟</span></div><div class="top-actions"><button class="icon-btn" onclick="showToast('قريباً: الإشعارات')" aria-label="الإشعارات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button><button class="login-btn" onclick="go('profile')">حسابي</button></div></header>
+<header class="appbar"><div class="brand"><div class="logo" aria-label="شعار ايحين عرسك"><img src="assets/icon-192.png" alt="" width="39" height="39" decoding="async" style="width:100%;height:100%;object-fit:cover;border-radius:14px"></div><span>ايحين عرسك؟</span></div><div class="top-actions"><button class="icon-btn" onclick="showToast('قريباً: الإشعارات')" aria-label="الإشعارات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button><button class="login-btn" onclick="go('profile')">حسابي</button></div></header>
 <main class="wrap">
 <section id="home" class="screen active">
  <div class="ad-carousel" id="topAd" aria-label="إعلانات مميزة"><div class="ad-track">
@@ -493,7 +493,7 @@ renderHome();renderExplore();renderOffers();
 </script>
 
 
-<div class="lightbox" id="galleryLightbox" onclick="if(event.target===this)closeGalleryLightbox()"><button class="lightbox-close" onclick="closeGalleryLightbox()" aria-label="إغلاق">×</button><img id="galleryLightboxImage" alt="صورة المعرض"></div>
+<div class="lightbox" id="galleryLightbox" onclick="if(event.target===this)closeGalleryLightbox()"><button class="lightbox-close" onclick="closeGalleryLightbox()" aria-label="إغلاق">×</button><img id="galleryLightboxImage" alt="صورة المعرض" width="1200" height="800"></div>
 <script id="premium-interactions">
 /* Escaper used by the card renderers; defined before its first use. */
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
