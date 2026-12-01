@@ -132,6 +132,7 @@
       type: h.type || 'أعراس',
       image: h.cover_url || '',
       gallery: Array.isArray(h.gallery) ? h.gallery : [],
+      deposit: Number(h.deposit_amount) || 0,
       desc: h.description || '',
       features: services,
       services: services,
@@ -161,6 +162,10 @@
       status: AR_STATUS[b.status] || b.status,
       paymentStatus: b.payment_status || '',
       notice: b.notice || '',
+      depositState: b.deposit_state || 'none',
+      depositAmount: Number(b.deposit_amount || b.hall_deposit || 0),
+      depositRef: b.deposit_ref || '',
+      hallPhone: b.hall_phone || '',
       kind: 'hall',
       createdAt: b.created_at
     };
@@ -465,12 +470,65 @@
     }
     if (user) {
       banner.style.display = 'none';
-      return;
+    } else {
+      banner.style.display = 'block';
+      banner.innerHTML = 'أنت تتصفح بدون حساب. الطلبات اللي ترسلها الآن تنحفظ على جهازك فقط، وما توصل للصالة ولا تظهر في أي جهاز ثاني.' +
+        '<div class="notice-actions"><button class="primary" onclick="window.openLogin()">سجّل دخولك أو افتح حساب</button></div>';
     }
-    banner.style.display = 'block';
-    banner.innerHTML = 'أنت تتصفح بدون حساب. الطلبات اللي ترسلها الآن تنحفظ على جهازك فقط، وما توصل للصالة ولا تظهر في أي جهاز ثاني.' +
-      '<div class="notice-actions"><button class="primary" onclick="window.openLogin()">سجّل دخولك أو افتح حساب</button></div>';
+
+    renderDeposits(box);
   };
+
+  /* بطاقة العربون لكل حجز عليه عربون — إضافة بجانب بطاقات الحجز الأصلية. */
+  function renderDeposits(box) {
+    var host = document.getElementById('eyhDepositBox');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'eyhDepositBox';
+      if (box.parentNode) box.parentNode.insertBefore(host, box.nextSibling);
+    }
+
+    var mine = (bookings || []).filter(function (b) {
+      return b && b.kind === 'hall' && Number(b.depositAmount) > 0 && b.status !== 'ملغى';
+    });
+
+    if (!user || !mine.length) { host.innerHTML = ''; host.style.display = 'none'; return; }
+    host.style.display = 'block';
+    host.innerHTML = '<h3 style="margin:12px 0 8px;font-size:14px">عربون الحجز</h3>' + mine.map(depositCard).join('');
+  }
+
+  function depositCard(b) {
+    var state = b.depositState || 'due';
+    var digits = String(b.hallPhone || '').replace(/\D/g, '');
+    var phoneText = digits ? '<b dir="ltr">' + esc(digits) + '</b>' : 'رقم الصالة المسجّل';
+    var amount = Number(b.depositAmount).toLocaleString('en-US');
+
+    var head = '<b>' + esc(b.venue || '') + '</b><p class="muted" style="font-size:11px">' + esc(b.date) + ' · العربون ' +
+      amount + ' ريال</p>';
+
+    if (state === 'due') {
+      return '<div class="payment-card" data-deposit="' + esc(b.id) + '">' + head +
+        '<p style="font-size:12px;line-height:1.9">حوّل مبلغ <b>' + amount + ' ريال</b> على <b>جيب</b> أو <b>ONE Cash</b> رقم ' + phoneText +
+        '، وبعد التحويل اضغط «أرسلت العربون» واكتب رقم العملية لو عندك.</p>' +
+        '<div class="field" style="margin-top:8px"><label>رقم العملية (اختياري)</label>' +
+        '<input id="depRef-' + esc(b.id) + '" placeholder="مثال: JAIB-99881"></div>' +
+        '<button class="primary full" style="margin-top:8px" onclick="window.eyhDepositSent(' + b.id + ')">أرسلت العربون</button>' +
+        '<p class="muted" style="font-size:10px;margin-top:6px">التحويل يدوي على المحفظة؛ ما فيه بوابة دفع إلكتروني.</p>' +
+        '</div>';
+    }
+    if (state === 'sent') {
+      return '<div class="payment-card" data-deposit="' + esc(b.id) + '">' + head +
+        '<span class="status">بانتظار تأكيد الصالة للعربون</span>' +
+        '<p class="muted" style="font-size:11px;margin-top:6px">أرسلنا إشعارك للصالة' + (b.depositRef ? ' · مرجع التحويل: ' + esc(b.depositRef) : '') + '</p></div>';
+    }
+    if (state === 'paid') {
+      return '<div class="payment-card" data-deposit="' + esc(b.id) + '">' + head +
+        '<span class="status ok">العربون مستلم ✓</span>' +
+        '<p class="muted" style="font-size:11px;margin-top:6px">حجزك مثبّت، شكراً لك.</p></div>';
+    }
+    return '<div class="payment-card" data-deposit="' + esc(b.id) + '">' + head +
+      '<span class="status">تم رجيع العربون</span></div>';
+  }
 
   /* ─────────────────────────── الحجز ─────────────────────────── */
 
@@ -622,17 +680,36 @@
 
     document.getElementById('ownerRequests').innerHTML = own.length
       ? own.map(function (b) {
-        var paid = b.paymentStatus && b.paymentStatus.indexOf('بانتظار') !== 0;
+        var dep = Number(b.depositAmount || 0);
+        var depState = b.depositState || 'none';
+        var depLabels = { none: 'بدون عربون', due: 'العربون مستحق', sent: 'وصل إشعار العربون', paid: 'العربون مستلم', refunded: 'تم رجيع العربون' };
+        var depLine = dep > 0
+          ? '<div class="payment-card"><b>عربون: ' + Number(dep).toLocaleString('en-US') + ' ريال</b>' +
+            '<p>' + esc(depLabels[depState] || depState) + (b.depositRef ? ' · مرجع: ' + esc(b.depositRef) : '') + '</p>' +
+            (depState === 'due' || depState === 'sent'
+              ? '<button class="mini-btn" onclick="window.eyhDepositMark(' + b.id + ',\'paid\')">استلمت العربون</button>'
+              : '') +
+            (depState === 'sent' || depState === 'paid'
+              ? '<button class="mini-btn" onclick="window.eyhDepositMark(' + b.id + ',\'refunded\')">رجّعت العربون</button>'
+              : '') +
+            '</div>'
+          : '';
+        var canConfirm = b.status === 'قيد المراجعة' && (dep === 0 || depState === 'paid');
+        var confirmHint = (b.status === 'قيد المراجعة' && dep > 0 && depState !== 'paid')
+          ? '<p class="muted" style="font-size:10px">التأكيد يفتح بعد ما تسجّل استلام العربون.</p>'
+          : '';
         return '<div class="booking-row"><div class="booking-info"><b>' + esc(b.name) + ' – ' + esc(b.venue) + '</b>' +
           '<p>' + esc(b.date) + ' · ' + esc(b.phone) + ' · ' + esc(b.guests || '—') + ' شخص</p>' +
           '<span class="status">' + esc(b.status) + '</span>' +
           '<p class="muted" style="font-size:11px">' + esc(b.notice || '') + '</p>' +
-          (paid ? '<div class="payment-card"><b>🔔 إشعار دفع وارد</b><p>' + esc(b.paymentStatus) + '</p></div>' : '') +
+          depLine +
           '</div><div>' +
-          (b.status === 'قيد المراجعة'
+          (canConfirm
             ? '<button class="mini-btn" onclick="setBookingStatus(' + b.id + ',\'مؤكد\')">تأكيد الحجز</button>' +
               '<button class="mini-btn" onclick="setBookingStatus(' + b.id + ',\'مرفوض\')">رفض</button>'
-            : '<button class="mini-btn" onclick="notifyCustomerWhatsApp(bookings.find(x=>String(x.id)===\'' + b.id + '\'))">واتساب</button>') +
+            : '') +
+          '<button class="mini-btn" onclick="window.eyhMessageCustomer(' + b.id + ')">راسل العميل</button>' +
+          confirmHint +
           '</div></div>';
       }).join('')
       : '<div class="empty">لا توجد طلبات لهذه الصالة بعد.</div>';
@@ -666,6 +743,8 @@
       '<div class="field"><label>الهاتف</label><input id="ohPhone" inputmode="tel" value="' + esc(h.phone || '') + '"></div>' +
       '<div class="field"><label>السعة</label><input id="ohCapacity" type="number" value="' + Number(h.capacity) + '"></div>' +
       '<div class="field"><label>السعر يبدأ من</label><input id="ohPrice" type="number" value="' + Number(h.price) + '"></div>' +
+      '<div class="field"><label>العربون (ريال)</label><input id="ohDeposit" type="number" min="0" value="' + Number(h.deposit || 0) + '"></div>' +
+      '<p class="muted" style="font-size:10px;line-height:1.8;margin:-4px 0 4px">العربون يُدفع يدوياً على جيب أو ONE Cash على رقم الصالة، وما ينأكد أي حجز قبل ما تسجّل استلامه. اكتب 0 إذا صالتك ما تطلب عربون.</p>' +
       '<div class="field full"><label>الخدمات (افصل بفاصلة)</label><input id="ohServices" value="' + esc((h.features || []).join('، ')) + '"></div>' +
       '<div class="field full"><label>نبذة</label><textarea id="ohDesc" rows="3">' + esc(h.desc || '') + '</textarea></div>' +
       '</div>' +
@@ -687,6 +766,7 @@
         phone: val('ohPhone'),
         capacity: Number(val('ohCapacity')) || h.capacity,
         price_from: Number(val('ohPrice')) || h.price,
+        deposit_amount: val('ohDeposit') === '' ? Number(h.deposit || 0) : Math.max(0, Number(val('ohDeposit')) || 0),
         description: val('ohDesc'),
         services: val('ohServices').split(/[،,]/).map(function (x) { return x.trim(); }).filter(Boolean)
       }
@@ -765,6 +845,90 @@
         renderExplore();
       })
       .catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نرسل التقييم'); });
+  };
+
+  /* ─────────────────────────── العربون والواتساب ─────────────────────────── */
+
+  function mergeBooking(mapped) {
+    for (var i = 0; i < bookings.length; i += 1) {
+      if (String(bookings[i].id) === String(mapped.id)) {
+        bookings[i] = Object.assign({}, bookings[i], mapped);
+        save();
+        return;
+      }
+    }
+    bookings.unshift(mapped);
+    save();
+  }
+
+  function depositAction(id, action, ref) {
+    if (!online) { toast('الخادم ما وصل، جرّب بعد شوي'); return; }
+    if (!signedIn()) { window.openLogin(); return; }
+    var body = { action: action };
+    if (ref) body.ref = ref;
+    api('/api/bookings/' + id + '/deposit', { method: 'POST', body: body }).then(function (data) {
+      goOnline();
+      mergeBooking(bookingFromApi(data.booking));
+      renderBookings();
+      if (activeScreen() === 'owner') renderOwner();
+      if (activeScreen() === 'admin' && typeof renderAdmin === 'function') renderAdmin();
+      var msg = {
+        sent: 'وصل إشعار العربون للصالة، بنبلغك أول ما تتأكد',
+        paid: 'تم تسجيل استلام العربون',
+        refunded: 'تم رجيع العربون وفك الموعد'
+      }[action] || 'تم التحديث';
+      toast(msg);
+    }).catch(function (err) {
+      if (err.offline) goOffline();
+      toast(err.message || 'ما قدرنا نحدّث العربون');
+    });
+  }
+
+  window.eyhDepositSent = function (id) {
+    var input = document.getElementById('depRef-' + id);
+    depositAction(id, 'sent', input ? String(input.value || '').trim() : '');
+  };
+
+  window.eyhDepositMark = function (id, action) {
+    depositAction(id, action);
+  };
+
+  function waNumber(raw) {
+    var d = String(raw || '').replace(/\D/g, '');
+    if (d.indexOf('967') === 0) return d;
+    if (d.charAt(0) === '0') return '967' + d.slice(1);
+    if (d.length === 9 && d.charAt(0) === '7') return '967' + d;
+    return d;
+  }
+
+  function customerMessage(b) {
+    var name = b.name || 'أخي';
+    var venue = b.venue || 'الصالة';
+    var date = b.date || '';
+    var amount = Number(b.depositAmount || 0).toLocaleString('en-US');
+    if (b.status === 'مرفوض' || b.status === 'ملغى') {
+      return 'السلام عليكم ' + name + '، نعتذر منك — تاريخ ' + date + ' في ' + venue +
+        ' غير متاح. لو تحب نعرض عليك تواريخ ثانية متاحة أو صالة قريبة، رد علينا.';
+    }
+    if (b.status === 'مؤكد' && (b.depositState === 'paid' || Number(b.depositAmount) === 0)) {
+      return 'تذكير بموعدك ' + name + ': ' + venue + ' يوم ' + date +
+        '. العربون وصل وحجزك مثبّت. أي استفسار عن التجهيزات نحن معك.';
+    }
+    if (b.status === 'مؤكد') {
+      return 'تم تأكيد مبدئي لحجزك ' + name + ' في ' + venue + ' يوم ' + date +
+        '. باقي العربون ' + amount + ' ريال على جيب أو ONE Cash على هذا الرقم، وبعد التحويل حجزك يثبت نهائياً.';
+    }
+    return 'السلام عليكم ' + name + '، وصلنا طلبك في ' + venue + ' يوم ' + date +
+      '. بنراجعه ونرد عليك بالخبر الأكيد في أقرب وقت.';
+  }
+
+  window.eyhMessageCustomer = function (id) {
+    var b = (bookings || []).filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!b) return;
+    var digits = waNumber(b.phone);
+    if (!digits) { toast('ما فيه رقم لهذا العميل'); return; }
+    var link = 'https://wa.me/' + digits + '?text=' + encodeURIComponent(customerMessage(b));
+    window.open(link, '_blank', 'noopener');
   };
 
   /* ─────────────────────────── تفاصيل الصالة ─────────────────────────── */
