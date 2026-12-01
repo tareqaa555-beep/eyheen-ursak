@@ -680,6 +680,46 @@ html.eyh-onb-open,html.eyh-onb-open body{overflow:hidden}
 }
 
 </style>
+<style id="eyh-motion-2026-12-01">
+/* ===== حركة ٢٠٢٦-١٢-٠١ — transform/opacity فقط، أقصى ٣٢٠ مللي ===== */
+:root{--eyh-spring:cubic-bezier(.34,1.56,.64,1);--eyh-out:cubic-bezier(.22,.8,.3,1)}
+
+/* أيقونة تنقر: ٠٫٩٢ ← ١٫٠٦ ← ١ */
+@keyframes eyhPop{0%{transform:scale(.92)}55%{transform:scale(1.06)}100%{transform:scale(1)}}
+.eyh-pop{animation:eyhPop .32s var(--eyh-spring) both}
+
+/* أيقونة التبويب النشط ترتفع وتستقر */
+@keyframes eyhNavLift{0%{transform:translateY(0) scale(1)}45%{transform:translateY(-4px) scale(1.06)}100%{transform:translateY(-1px) scale(1)}}
+.bottom-nav .nav-item.active svg,
+.bottom-nav .nav-item.active .nav-ico{animation:eyhNavLift .32s var(--eyh-spring) both}
+
+/* صورة البطاقة تكبر ١٫٠٣ عند الضغط */
+.venue-photo{transition:transform .3s var(--eyh-out)}
+.venue-card:active .venue-photo{transform:scale(1.03);will-change:transform}
+.venue-card:active{transform:scale(.995)}
+
+/* دخول عناصر القوائم: رفع ١٢px + تلاشي، تدرّج ٤٠ms */
+@keyframes eyhRise12{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:none}}
+.eyh-rise{animation:eyhRise12 .32s var(--eyh-out) both;animation-delay:calc(var(--eyh-i,0) * 40ms)}
+
+/* نبض شرائح الحالة والعربون عند التغيّر */
+@keyframes eyhPulse{0%{transform:scale(1)}40%{transform:scale(1.055)}70%{transform:scale(.99)}100%{transform:scale(1)}}
+.eyh-pulse{animation:eyhPulse .32s var(--eyh-spring) both}
+
+/* انتقال الصفحات ١٨٠ms انزلاق + تلاشي */
+@keyframes eyhScreenIn{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
+.screen.active{animation:eyhScreenIn .18s var(--eyh-out) both}
+
+/* أرقام الإحصاءات تتغير بحركة بسيطة */
+.stat b{transition:opacity .18s ease}
+
+@media (prefers-reduced-motion: reduce){
+  .eyh-pop,.eyh-pulse,.eyh-rise,.screen.active,
+  .bottom-nav .nav-item.active svg,.bottom-nav .nav-item.active .nav-ico{animation:none!important}
+  .venue-photo,.venue-card{transition:none!important}
+  .venue-card:active .venue-photo,.venue-card:active{transform:none!important}
+}
+</style>
 </head>
 <body>
 <header class="appbar"><div class="brand"><div class="logo" aria-label="شعار ايحين عرسك"><img src="assets/icon-192.png" alt="" width="39" height="39" decoding="async" style="width:100%;height:100%;object-fit:cover;border-radius:14px"></div><span>ايحين عرسك؟</span></div><div class="top-actions"><button class="icon-btn" onclick="showToast('قريباً: الإشعارات')" aria-label="الإشعارات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button><button class="login-btn" onclick="go('profile')">حسابي</button></div></header>
@@ -1070,6 +1110,8 @@ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 </script>
 <script src="api.js"></script>
 <script src="panels.js"></script>
+<script src="qr.js"></script>
+<script src="receipt.js"></script>
 <script src="ux.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol.startsWith("http")){window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));}</script>
 </body>

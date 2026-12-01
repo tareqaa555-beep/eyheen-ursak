@@ -705,8 +705,11 @@
     var box = document.getElementById('myBookings');
     if (!box) return;
     var active = document.querySelector('.screen.active');
+    var itemsNow = [];
+    try { itemsNow = allItems(); } catch (e) { itemsNow = []; }
     box.innerHTML = requestsMarkup();
     bindRequests(box);
+    try { markChanges(itemsNow); } catch (e) { /* تجاهل */ }
     var dep = document.getElementById('eyhDepositBox');
     if (dep) { dep.innerHTML = ''; dep.style.display = 'none'; }
     if (active && active.id === 'bookings') { /* القائمة الجديدة ظاهرة */ }
@@ -737,6 +740,7 @@
     var actions = '';
     if (item.kind === 'hall') {
       actions += '<button class="eyh-sb-primary full" data-act="hall">صفحة الصالة</button>';
+      actions += '<button class="eyh-sb-btn full" data-act="receipt">⬇️ حمّل سند الحجز</button>';
       if (item.phone) actions += '<a class="eyh-sb-btn full" href="' + esc(waLink(item.phone, 'استفسار عن حجزي في ' + item.name + ' يوم ' + item.date)) + '" target="_blank" rel="noopener">' + WA_SVG + ' واتساب الصالة</a>';
     } else {
       if (item.wa) actions += '<a class="eyh-sb-btn full" href="' + esc(item.wa) + '" target="_blank" rel="noopener">' + WA_SVG + ' واتساب مقدم الخدمة</a>';
@@ -755,6 +759,10 @@
     setTimeout(function () {
       var body = document.getElementById('modalBody');
       if (!body) return;
+      var recBtn = body.querySelector('[data-act="receipt"]');
+      if (recBtn) recBtn.addEventListener('click', function () {
+        if (window.eyhReceipt) window.eyhReceipt.download(receiptFromItem(item));
+      });
       var hallBtn = body.querySelector('[data-act="hall"]');
       if (hallBtn) hallBtn.addEventListener('click', function () {
         if (typeof window.closeModal === 'function') window.closeModal();
@@ -884,6 +892,8 @@
       var out = inner.apply(window, arguments);
       if (id === 'venueDetail') {
         setTimeout(function () { if (window.__eyhBarHall) barAttach(window.__eyhBarHall.id); }, 20);
+        setTimeout(animateStats, 450);
+        setTimeout(animateStats, 1200);
       } else {
         barHide();
       }
@@ -908,10 +918,181 @@
     modal.__eyhWatched = true;
     new MutationObserver(function () {
       barUpdate();
+
     }).observe(modal, { attributes: true, attributeFilter: ['class'] });
   }
 
   /* ─────────────────────────── تشغيل ─────────────────────────── */
+
+  /* ─────────────────── سند الحجز ─────────────────── */
+
+  function receiptFromItem(item) {
+    var b = (item && item.raw) || {};
+    var user = {};
+    try { user = JSON.parse(localStorage.getItem('eyh_user') || '{}') || {}; } catch (e) { user = {}; }
+    return {
+      id: b.id || item.id,
+      name: b.name || user.name || '',
+      phone: b.phone || user.phone || '',
+      venue: b.venue || item.name,
+      area: b.area || item.area,
+      date: b.date || item.date,
+      slot: b.slot || item.slot,
+      slotLabel: b.slotLabel || '',
+      guests: b.guests,
+      price: Number(b.price || item.price || 0),
+      status: b.status || item.status,
+      depositState: b.depositState || item.depositState,
+      depositAmount: Number(b.depositAmount || item.depositAmount || 0),
+      createdAt: b.createdAt || ''
+    };
+  }
+
+  /* شاشة تأكيد بعد إرسال الحجز: تغلق نفسها أو تنزّل السند مباشرة */
+  var watchingSubmit = false;
+
+  function watchBookingCreated() {
+    if (watchingSubmit || typeof window.submitBooking !== 'function') return;
+    watchingSubmit = true;
+    var inner = window.submitBooking;
+    window.submitBooking = function () {
+      var before = 0;
+      try { before = Array.isArray(bookings) && bookings[0] ? String(bookings[0].id) : ''; } catch (e) { before = ''; }
+      var out = inner.apply(this, arguments);
+      var tries = 0;
+      var timer = setInterval(function () {
+        tries += 1;
+        var top = null;
+        try { top = Array.isArray(bookings) ? bookings[0] : null; } catch (e) { top = null; }
+        if (top && String(top.id) !== before && String(top.kind || 'hall') === 'hall') {
+          clearInterval(timer);
+          setTimeout(function () { showConfirmSheet(top); }, 350);
+        } else if (tries > 80) {
+          clearInterval(timer);
+        }
+      }, 300);
+      return out;
+    };
+  }
+
+  function showConfirmSheet(b) {
+    if (typeof window.openModal !== 'function') return;
+    var rows = [
+      ['الصالة', (b.venue || '—') + (b.area ? ' — ' + b.area : '')],
+      ['التاريخ', b.date || '—'],
+      ['الفترة', slotLabel(b.slot)],
+      ['رقم الحجز', 'BK-' + String(b.id || 0).padStart(5, '0')]
+    ].map(function (r) {
+      return '<div class="eyh-drow"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>';
+    }).join('');
+    window.openModal('تم إرسال طلب الحجز',
+      '<div class="eyh-confirm">' +
+        '<div class="eyh-confirm-art">✓</div>' +
+        '<p>وصل طلبك للصالة، وبنبلغك أول ما يتأكد. سند الحجز جاهز من الآن — نزّله واحتفظ به.</p>' +
+        '<div class="eyh-detail">' + rows + '</div>' +
+        '<button class="eyh-sb-primary full" data-act="receipt">⬇️ حمّل سند الحجز</button>' +
+        '<button class="eyh-link-btn" data-act="later">بعدين</button>' +
+      '</div>');
+    setTimeout(function () {
+      var body = document.getElementById('modalBody');
+      if (!body) return;
+      var r = body.querySelector('[data-act="receipt"]');
+      if (r) r.addEventListener('click', function () { if (window.eyhReceipt) window.eyhReceipt.download(receiptFromItem({ raw: b, id: b.id, name: b.venue })); });
+      var l = body.querySelector('[data-act="later"]');
+      if (l) l.addEventListener('click', function () { if (typeof window.closeModal === 'function') window.closeModal(); });
+    }, 40);
+  }
+
+  window.__eyhShowConfirm = function (b) { showConfirmSheet(b || {}); };
+
+  /* ─────────────────── حركة ─────────────────── */
+
+  var POP_SEL = '.nav-item, .eyh-chip, .mini-btn, .eyh-sb-primary, .eyh-sb-btn, .eyh-req, .ad-dot, .primary';
+
+  function bindPop() {
+    document.addEventListener('pointerdown', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest(POP_SEL) : null;
+      if (!el || el.classList.contains('eyh-pop')) return;
+      el.classList.add('eyh-pop');
+      el.addEventListener('animationend', function once() {
+        el.classList.remove('eyh-pop');
+        el.removeEventListener('animationend', once);
+      });
+    }, { passive: true });
+  }
+
+  function stagger(container) {
+    if (!container || container.nodeType !== 1) return;
+    var kids = container.children;
+    for (var i = 0; i < kids.length && i < 12; i += 1) {
+      var k = kids[i];
+      if (k.classList.contains('eyh-grp') || k.classList.contains('eyh-empty')) continue;
+      k.style.setProperty('--eyh-i', String(Math.min(i, 9)));
+      k.classList.add('eyh-rise');
+    }
+  }
+
+  function bindStagger() {
+    ['exploreVenues', 'homeVenues', 'myBookings', 'serviceDirectory', 'offersBox'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el || el._eyhStagger) return;
+      el._eyhStagger = true;
+      var run = function () { stagger(el); };
+      var mo = new MutationObserver(function () { window.requestAnimationFrame(run); });
+      mo.observe(el, { childList: true });
+      run();
+    });
+  }
+
+  function countUp(el, target, suffix) {
+    if (!el) return;
+    var start = performance.now();
+    var dur = 320;
+    var from = 0;
+    function step(now) {
+      var p = Math.min(1, (now - start) / dur);
+      var eased = 1 - Math.pow(1 - p, 3);
+      var v = Math.round(from + (target - from) * eased);
+      el.textContent = v.toLocaleString('en-US') + (suffix || '');
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  function animateStats() {
+    var stats = document.querySelectorAll('#detailContent .stat b');
+    for (var i = 0; i < stats.length; i += 1) {
+      var el = stats[i];
+      var txt = String(el.textContent || '').trim();
+      var numText = txt.replace(/[^\d]/g, '');
+      if (!numText || numText.length > 7) continue;
+      var suffix = txt.replace(/[\d,٬\s]/g, '');
+      if (el.dataset.eyhCounted === txt) continue;
+      el.dataset.eyhCounted = txt;
+      countUp(el, Number(numText), suffix);
+    }
+  }
+
+  var seenState = {};
+
+  function markChanges(items) {
+    items.forEach(function (it) {
+      var key = it.ref;
+      var sig = String(it.status) + '|' + String(it.depositState);
+      if (seenState[key] && seenState[key] !== sig) {
+        var row = document.querySelector('#myBookings [data-req="' + it.ref + '"]');
+        if (row) {
+          var chip = row.querySelector('.eyh-req-dep');
+          if (chip) {
+            chip.classList.remove('eyh-pulse');
+            void chip.offsetWidth;
+            chip.classList.add('eyh-pulse');
+          }
+        }
+      }
+      seenState[key] = sig;
+    });
+  }
 
   function boot() {
     window.addEventListener('scroll', barUpdate, { passive: true });
@@ -921,6 +1102,9 @@
     wrapRenderExplore();
     wrapRenderBookings();
     wrapGo();
+    bindPop();
+    watchBookingCreated();
+    setTimeout(bindStagger, 600);
     watchModal();
     loadFacets(false);
     if (signedIn()) loadSvcRequests(false);
