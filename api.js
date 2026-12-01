@@ -1258,7 +1258,7 @@
 
     var tabs = [
       ['bookings', 'الحجوزات'], ['calendar', 'التقويم'], ['metrics', 'الإحصائيات'],
-      ['services', 'طلبات الخدمات'], ['edit', 'بيانات الصالة'],
+      ['services', 'طلبات الخدمات'], ['photos', 'الصور'], ['edit', 'بيانات الصالة'],
     ];
 
     host.innerHTML =
@@ -1318,6 +1318,13 @@
     if (ownerTabKey === 'calendar') return panel.innerHTML = head + ownerCalendarHtml(current);
     if (ownerTabKey === 'metrics') return panel.innerHTML = head + '<div id="ownerMetricsBox"><div class="empty">…جارِ حساب الإحصاءات</div></div>' + loadOwnerMetrics(current);
     if (ownerTabKey === 'services') return panel.innerHTML = head + '<div id="ownerServicesBox"><div class="empty">…جارِ التحميل</div></div>' + loadOwnerServices();
+    if (ownerTabKey === 'photos') {
+      panel.innerHTML = head + '<div class="section-card"><h3>صور ' + esc(current.name) + '</h3>' +
+        '<p class="muted" style="font-size:12px">ارفع صور الصالة من جوالك — تُصغَّر تلقائياً وتظهر في صفحة الصالة.</p>' +
+        '<div id="eyhOwnerPhotos"><div class="empty">…جارِ التحميل</div></div></div>';
+      if (window.eyhOwnerPhotos) window.eyhOwnerPhotos(current.id);
+      return;
+    }
     return panel.innerHTML = head + ownerEditHtml(current);
   }
 
