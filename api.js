@@ -161,6 +161,7 @@
       services: services,
       visible: h.visible !== false,
       phone: h.phone || '',
+      phone_is_reserved: Boolean(h.phone_is_reserved),
       video: h.video_url || '',
       status: h.status,
       reviews: Number(h.reviews_count) || 0,

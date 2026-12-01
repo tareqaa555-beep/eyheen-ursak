@@ -330,6 +330,52 @@
     if (tab === 'services') return renderProviders(panel);
   }
 
+  /* تعديل بيانات الصالة من الإدارة — أهمها الرقم: أي رقم حقيقي يمسح علامة «محجوز». */
+  function editHallPhone(id, list, panel) {
+    var h = (list || []).filter(function (x) { return Number(x.id) === id; })[0] || {};
+    var html = '<div class="form-grid eyhadm-form">' +
+      '<div class="field full"><label>اسم الصالة *</label><input id="eyhEditName" value="' + esc(h.name || '') + '"></div>' +
+      '<div class="field"><label>المنطقة</label><input id="eyhEditArea" value="' + esc(h.area || '') + '"></div>' +
+      '<div class="field"><label>جوال الصالة (يظهر للعملاء)</label><input id="eyhEditPhone" inputmode="tel" value="' + esc(h.phone || '') + '" placeholder="7xxxxxxxx"></div>' +
+      '<div class="field"><label>السعة</label><input id="eyhEditCap" type="number" inputmode="numeric" value="' + (h.capacity || '') + '"></div>' +
+      '<div class="field"><label>السعر يبدأ من</label><input id="eyhEditPrice" type="number" inputmode="numeric" value="' + (h.price_from || '') + '"></div>' +
+      '<div class="field"><label>العربون</label><input id="eyhEditDep" type="number" inputmode="numeric" value="' + (h.deposit_amount || 0) + '"></div>' +
+      '<p class="eyhadm-hint full">' + (h.phone_is_reserved
+        ? 'هذا رقم دخول محجوز (ما يطلع للعملاء ولا يفتح اتصال/واتساب). حط رقم الصالة الحقيقي وبتنشال العلامة تلقائياً.'
+        : 'لو حطيت رقم في نطاق 77709xxxxx بيرجع محجوز تلقائياً — استخدم رقم الصالة الحقيقي.') + '</p>' +
+      '</div><button class="primary full" id="eyhEditSave">حفظ التعديل</button>';
+    window.openModal('تعديل بيانات الصالة', html);
+    document.getElementById('eyhEditSave').addEventListener('click', function () {
+      var btn = document.getElementById('eyhEditSave');
+      var body = {
+        name: (document.getElementById('eyhEditName').value || '').trim(),
+        area: (document.getElementById('eyhEditArea').value || '').trim(),
+        capacity: num(document.getElementById('eyhEditCap').value),
+        price_from: num(document.getElementById('eyhEditPrice').value),
+        deposit_amount: num(document.getElementById('eyhEditDep').value),
+      };
+      var phoneRaw = (document.getElementById('eyhEditPhone').value || '').trim();
+      if (phoneRaw) {
+        var ph = yemenPhone(phoneRaw);
+        if (!ph) return say('رقم جوال الصالة لازم يمني: 9 أرقام تبدأ بـ7 (مثال 777123456)');
+        body.phone = ph;
+      }
+      btn.disabled = true;
+      btn.textContent = 'جاري الحفظ…';
+      call('/api/admin/halls/' + id, { method: 'PATCH', body: body }).then(function (res) {
+        var hall = res.hall || {};
+        say(hall.phone_is_reserved ? 'انحفظ — الرقم لسه محجوز وما يظهر للعملاء' : 'انحفظ الرقم وصار ظاهر للعملاء');
+        if (typeof window.closeModal === 'function') window.closeModal();
+        if (window.eyhApi && window.eyhApi.refresh) window.eyhApi.refresh();
+        renderHalls(panel);
+      }).catch(function (err) {
+        say(err.message || 'ما قدرنا نحفظ التعديل');
+        btn.disabled = false;
+        btn.textContent = 'حفظ التعديل';
+      });
+    });
+  }
+
   function renderHalls(panel) {
     call('/api/admin/halls').then(function (res) {
       var list = res.halls || [];
@@ -338,10 +384,16 @@
           return '<div class="eyhadm-row' + (h.visible ? '' : ' off') + '">' +
             '<div class="eyhadm-row-main"><b>' + esc(h.name) + '</b>' +
             '<small>' + esc(h.area) + ' · ' + esc(h.occasion) + ' · ' + h.capacity + ' شخص · ' + Number(h.price_from).toLocaleString('en-US') + ' ريال' +
-            (h.phone ? ' · ' + esc(h.phone) : '') + (h.owner_phone ? ' · مالك: ' + esc(h.owner_phone) : '') + '</small></div>' +
+            (h.phone ? ' · ' + esc(h.phone) : '') + (h.owner_phone ? ' · مالك: ' + esc(h.owner_phone) : '') +
+            (h.phone_is_reserved ? ' · <b class="eyhadm-badge">رقم محجوز — مخفي عن العملاء</b>' : '') + '</small></div>' +
+            '<div class="eyhadm-row-actions">' +
+            '<button class="mini-btn" data-edit="' + h.id + '">تعديل الرقم</button>' +
             '<button class="mini-btn" data-hall="' + h.id + '" data-visible="' + (h.visible ? '1' : '0') + '">' +
-            (h.visible ? 'إخفاء' : 'إظهار') + '</button></div>';
+            (h.visible ? 'إخفاء' : 'إظهار') + '</button></div></div>';
         }).join('') + '</div>' : '<div class="empty">ما فيه صالات بعد — اضغط «إضافة صالة».</div>');
+      panel.querySelectorAll('[data-edit]').forEach(function (b) {
+        b.addEventListener('click', function () { editHallPhone(Number(b.getAttribute('data-edit')), list, panel); });
+      });
       panel.querySelectorAll('[data-hall]').forEach(function (b) {
         b.addEventListener('click', function () {
           var id = Number(b.getAttribute('data-hall'));

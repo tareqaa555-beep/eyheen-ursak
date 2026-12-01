@@ -60,6 +60,7 @@
   }
 
   /* الرموز نفسها المستخدمة في التطبيق */
+  var CHAT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12Z"/></svg>';
   var PHONE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M6.5 3.5h3l1.5 4-2 1.4a11 11 0 0 0 5.6 5.6l1.4-2 4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2Z"/></svg>';
   var WA_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M12.04 2A9.9 9.9 0 0 0 3.6 17.2L2 22l4.9-1.6A9.9 9.9 0 1 0 12.04 2Zm0 1.9a8 8 0 0 1 6.7 12.35 8 8 0 0 1-11.1 2.35l-.35-.2-2.9.94.94-2.83-.22-.36A8 8 0 0 1 12.04 3.9Zm-3.2 4c-.17 0-.44.06-.67.3-.23.25-.88.86-.88 2.1 0 1.23.9 2.42 1.02 2.58.13.17 1.74 2.78 4.24 3.78 2.08.83 2.5.66 2.96.62.45-.04 1.47-.6 1.68-1.18.2-.58.2-1.07.15-1.18-.06-.1-.22-.16-.46-.28-.24-.12-1.4-.69-1.62-.77-.22-.08-.38-.12-.54.12-.16.24-.62.79-.76.96-.14.16-.28.18-.52.06-.24-.12-1-.37-1.9-1.17-.7-.62-1.17-1.38-1.31-1.62-.14-.24-.02-.37.1-.49.1-.1.24-.28.36-.42.12-.14.16-.24.24-.4.08-.16.04-.3-.02-.42-.06-.12-.53-1.3-.73-1.77-.19-.47-.38-.4-.53-.4h-.44Z"/></svg>';
 
@@ -212,13 +213,17 @@
 
   var bar = { el: null, hall: null, observer: null };
 
+  /* صالة برقم دخول محجوز: ما نعرض رقم ولا نفتح اتصال/واتساب — التواصل عبر التطبيق. */
   function barMarkup(hall) {
-    var phone = String((hall && hall.phone) || '').replace(/\D/g, '');
-    var wa = waLink(phone, 'استفسار عن صالة ' + ((hall && hall.name) || ''));
+    var reserved = !!(hall && hall.phone_is_reserved);
+    var phone = reserved ? '' : String((hall && hall.phone) || '').replace(/\D/g, '');
+    var wa = reserved ? '' : waLink(phone, 'استفسار عن صالة ' + ((hall && hall.name) || ''));
+    var contact = reserved
+      ? '<button class="eyh-sb-btn" data-sb="inapp" type="button">' + CHAT_SVG + '<span>التواصل عبر التطبيق</span></button>'
+      : '<a class="eyh-sb-btn" data-sb="call" href="' + (phone ? 'tel:' + esc(phone) : '#') + '">' + PHONE_SVG + '<span>اتصل</span></a>' +
+        '<a class="eyh-sb-btn" data-sb="wa" href="' + (wa || '#') + '" target="_blank" rel="noopener">' + WA_SVG + '<span>واتساب</span></a>';
     return '<div class="eyh-sb-in">' +
-      '<button class="eyh-sb-primary" data-sb="book">احجز</button>' +
-      '<a class="eyh-sb-btn" data-sb="call" href="' + (phone ? 'tel:' + esc(phone) : '#') + '">' + PHONE_SVG + '<span>اتصل</span></a>' +
-      '<a class="eyh-sb-btn" data-sb="wa" href="' + (wa || '#') + '" target="_blank" rel="noopener">' + WA_SVG + '<span>واتساب</span></a>' +
+      '<button class="eyh-sb-primary" data-sb="book">احجز</button>' + contact +
     '</div>';
   }
 
@@ -258,7 +263,7 @@
   function barBind(hall) {
     var el = barEnsure();
     if (!hall) { barHide(); return; }
-    var key = String(hall.id) + '|' + String(hall.phone || '');
+    var key = String(hall.id) + '|' + String(hall.phone || '') + '|' + (hall.phone_is_reserved ? 'r' : '');
     if (bar.hall !== key) {
       bar.hall = key;
       el.innerHTML = barMarkup(hall);
@@ -273,6 +278,13 @@
         }
         if (typeof window.startBooking === 'function') window.startBooking();
       });
+      var inapp = el.querySelector('[data-sb="inapp"]');
+      if (inapp) {
+        inapp.addEventListener('click', function () {
+          if (typeof window.startBooking === 'function') window.startBooking();
+          else if (typeof toast === 'function') toast('اطلب الحجز من هنا وطلبك يوصل لصاحب المكان');
+        });
+      }
       el.querySelectorAll('[data-sb="call"],[data-sb="wa"]').forEach(function (a) {
         a.addEventListener('click', function (ev) {
           if (a.getAttribute('href') === '#') {
