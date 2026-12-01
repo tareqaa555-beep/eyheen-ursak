@@ -82,7 +82,7 @@ body.in-shell{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
 <body>
 
 <main class="wrap" id="loginView">
-  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · كل مناسبتك في مكان واحد</small></div></div>
+  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · منصة واحدة لكل تفاصيل مناسبتك</small></div></div>
 
   <div class="head">
     <h1>دخول لوحة الشركاء</h1>
@@ -107,12 +107,12 @@ body.in-shell{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
 </main>
 
 <div class="wrap" id="checkView" hidden>
-  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · كل مناسبتك في مكان واحد</small></div></div>
+  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · منصة واحدة لكل تفاصيل مناسبتك</small></div></div>
   <div class="checking"><span class="spinner"></span><span>نتحقق من جلستك…</span></div>
 </div>
 
 <main class="wrap" id="customerView" hidden>
-  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · كل مناسبتك في مكان واحد</small></div></div>
+  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · منصة واحدة لكل تفاصيل مناسبتك</small></div></div>
   <section class="card no-panel" id="customerCard"></section>
 </main>
 
@@ -282,7 +282,7 @@ body.in-shell{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direc
   var path = location.pathname.replace(/\/+$/, '');
   if (path && path !== '/portal' && path !== '/portal/index.html') {
     show('loginView');
-    $('loginView').innerHTML = '<div class="brand"><img src="../assets/icon-192.png" alt=""><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · كل مناسبتك في مكان واحد</small></div></div>' +
+    $('loginView').innerHTML = '<div class="brand"><img src="../assets/icon-192.png" alt=""><div><b class="eyh-wordmark">مناسباتك</b><small>بوابة الشركاء · منصة واحدة لكل تفاصيل مناسبتك</small></div></div>' +
       '<div class="card" style="text-align:center"><h2>الصفحة غير موجودة</h2>' +
       '<p class="muted" style="font-size:12px">الرابط اللي فتحته ما موجود. <a href="./" style="color:var(--coral2);font-weight:700">ارجع لصفحة دخول الشركاء</a></p></div>';
     return;
