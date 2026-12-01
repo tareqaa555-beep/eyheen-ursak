@@ -202,6 +202,70 @@ button{transition:transform .2s ease,filter .2s ease,box-shadow .2s ease}button:
 img{max-width:100%;height:auto}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 </style>
+<style id="surface-v2">
+/* ===== surface-v2: elevation, hairline borders, fluid motion =====
+   adds only box-shadow, border-color, transform, opacity and their transitions.
+   No spacing, size, layout or typography changes. */
+:root{
+  --eyh-spring:cubic-bezier(.34,1.56,.64,1);      /* spring-ish settle */
+  --eyh-ease:cubic-bezier(.22,.61,.36,1);          /* fluid ease */
+  --eyh-hair:rgba(72,34,48,.07);                   /* 1px translucent border */
+  --eyh-lift:0 1px 2px rgba(58,26,38,.055),0 8px 24px rgba(58,26,38,.09);   /* tight ambient + wide soft */
+  --eyh-lift-up:0 2px 4px rgba(58,26,38,.07),0 16px 36px rgba(58,26,38,.13);
+}
+/* cards: two-layer elevation + hairline border, transform-only motion */
+.venue-card,.category,.section-card,.metric,.offer-card,.booking-row,.form-card,.detail-info,.sticky-book,.admin-header,.empty,.menu-list,.table-wrap{
+  border-color:var(--eyh-hair);
+  box-shadow:var(--eyh-lift);
+  transition:transform .34s var(--eyh-spring),box-shadow .34s var(--eyh-ease);
+  backface-visibility:hidden;
+}
+/* icons and chips: same hairline + a lighter two-layer lift */
+.icon-btn,.pill,.admin-tab,.mini-btn,.service-book-btn,.primary,.login-btn,.text-link,.tag,.service-badge,.offer-badge{
+  border-color:var(--eyh-hair);
+  box-shadow:0 1px 1px rgba(58,26,38,.05),0 5px 14px rgba(58,26,38,.07);
+  transition:transform .26s var(--eyh-spring),background .24s var(--eyh-ease),color .24s var(--eyh-ease),border-color .24s var(--eyh-ease);
+}
+.icon-btn:active,.nav-item.active svg{transform:scale(.96)}
+@media(hover:hover){
+  .venue-card:hover,.category:hover,.offer-card:hover{transform:translateY(-3px);box-shadow:var(--eyh-lift-up)}
+  .icon-btn:hover,.mini-btn:hover,.primary:hover,.login-btn:hover{transform:translateY(-1px)}
+}
+/* press feedback: transform only, never box-shadow or layout */
+.venue-card:active,.category:active,.offer-card:active,.booking-row:active{transform:scale(.985)}
+button:active,.pill:active,.admin-tab:active,.mini-btn:active,.icon-btn:active,.text-link:active{transform:scale(.965)}
+/* bottom bar + chips */
+.bottom-nav{
+  box-shadow:0 -1px 0 rgba(72,34,48,.06),0 -10px 30px rgba(58,26,38,.08);
+  transition:transform .38s var(--eyh-spring),box-shadow .38s var(--eyh-ease),background .3s var(--eyh-ease);
+}
+.nav-item{transition:transform .32s var(--eyh-spring),color .24s var(--eyh-ease)}
+.nav-item.active{transform:translateY(-2px)}
+.nav-item:active{transform:scale(.94)}
+.pill.active{box-shadow:0 1px 2px rgba(96,40,55,.08),0 6px 16px rgba(96,40,55,.10)}
+/* staggered entrance for lists */
+@keyframes eyhRise{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+.venue-grid>.venue-card,.offer-card,.booking-row{animation:eyhRise .46s var(--eyh-ease) both}
+.venue-grid>.venue-card:nth-child(1){animation-delay:0ms}
+.venue-grid>.venue-card:nth-child(2){animation-delay:38ms}
+.venue-grid>.venue-card:nth-child(3){animation-delay:76ms}
+.venue-grid>.venue-card:nth-child(4){animation-delay:114ms}
+.venue-grid>.venue-card:nth-child(5){animation-delay:152ms}
+.venue-grid>.venue-card:nth-child(6){animation-delay:190ms}
+.venue-grid>.venue-card:nth-child(7){animation-delay:228ms}
+.venue-grid>.venue-card:nth-child(8){animation-delay:266ms}
+.venue-grid>.venue-card:nth-child(n+9){animation-delay:300ms}
+.offer-card:nth-child(2){animation-delay:70ms}
+.offer-card:nth-child(3){animation-delay:140ms}
+.offer-card:nth-child(4){animation-delay:210ms}
+/* user preference wins */
+@media(prefers-reduced-motion:reduce){
+  .venue-card,.category,.section-card,.metric,.offer-card,.booking-row,.form-card,.detail-info,.sticky-book,.admin-header,.empty,.menu-list,.table-wrap,.icon-btn,.pill,.admin-tab,.mini-btn,.service-book-btn,.primary,.login-btn,.text-link,.tag,.service-badge,.offer-badge,.bottom-nav,.nav-item{
+    transition:none!important;animation:none!important;transform:none!important;
+  }
+  .venue-grid>.venue-card,.offer-card,.booking-row{animation:none!important;opacity:1!important}
+}
+</style>
 </head>
 <body>
 <header class="appbar"><div class="brand"><div class="logo" aria-label="شعار ايحين عرسك"><img src="assets/icon-192.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:14px"></div><span>ايحين عرسك؟</span></div><div class="top-actions"><button class="icon-btn" onclick="showToast('قريباً: الإشعارات')" aria-label="الإشعارات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></button><button class="login-btn" onclick="go('profile')">حسابي</button></div></header>
@@ -259,7 +323,7 @@ function save(){localStorage.setItem('eyh_bookings',JSON.stringify(bookings));lo
 function go(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.screen===id));window.scrollTo({top:0,behavior:'smooth'});if(id==='offers')renderOffers();if(id==='bookings')renderBookings();if(id==='profile')renderProfile()}
 function card(h){return `<article class="venue-card"><div class="venue-photo" style="background-image:url('${h.image}')"><span class="tag">${h.tag}</span></div><div class="venue-body"><div class="venue-title"><h3>${h.name}</h3><span class="rating">★ ${h.rating}</span></div><div class="venue-meta"><span>⌖ ${h.area}</span><span>♧ ${h.capacity} شخص</span></div><div class="price">${money(h.price)} <small>يبدأ من</small></div><div class="venue-foot"><span class="muted" style="font-size:10px">${h.features.slice(0,2).join(' · ')}</span><button class="mini-btn" onclick="openDetail(${h.id})">التفاصيل</button></div></div></article>`}
 function renderHome(){const el=document.getElementById('homeVenues');if(el)el.innerHTML=halls.slice(0,4).map(card).join('')}
-function initAdCarousel(id,interval=4700){const root=document.getElementById(id);if(!root)return;const track=root.querySelector('.ad-track'),slides=[...track.children],dots=root.querySelector('.ad-dots');let index=0,timer;dots.innerHTML=slides.map((_,i)=>`<button class="ad-dot ${i===0?'active':''}" aria-label="الإعلان ${i+1}" onclick="window.adGo('${id}',${i})"></button>`).join('');function paint(){track.style.transform=`translate3d(-${index*(100/slides.length)}%,0,0)`;dots.querySelectorAll('.ad-dot').forEach((d,i)=>d.classList.toggle('active',i===index))}root._adSet=i=>{index=(i+slides.length)%slides.length;paint();restart()};function next(){index=(index+1)%slides.length;paint()}function restart(){clearInterval(timer);timer=setInterval(next,interval)}root.addEventListener('mouseenter',()=>clearInterval(timer));root.addEventListener('mouseleave',restart);let startX=0;root.addEventListener('touchstart',e=>{startX=e.touches[0].clientX;clearInterval(timer)},{passive:true});root.addEventListener('touchend',e=>{let dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>35)root._adSet(index+(dx>0?1:-1));else restart()},{passive:true});restart();paint()}
+function initAdCarousel(id,interval=4000){const root=document.getElementById(id);if(!root)return;const track=root.querySelector('.ad-track'),slides=[...track.children],dots=root.querySelector('.ad-dots');let index=0,timer=null;dots.innerHTML=slides.map((_,i)=>`<button class="ad-dot ${i===0?'active':''}" aria-label="الإعلان ${i+1}" onclick="window.adGo('${id}',${i})"></button>`).join('');function paint(){track.style.transform=`translate3d(-${index*100}%,0,0)`;dots.querySelectorAll('.ad-dot').forEach((d,i)=>d.classList.toggle('active',i===index))}root._adSet=i=>{index=(i+slides.length)%slides.length;paint();restart()};function next(){index=(index+1)%slides.length;paint()}function stop(){if(timer){clearInterval(timer);timer=null}}function restart(){stop();timer=setInterval(next,interval)}if(window.matchMedia&&window.matchMedia('(hover:hover) and (pointer:fine)').matches){root.addEventListener('mouseenter',stop);root.addEventListener('mouseleave',restart)}let startX=0;root.addEventListener('touchstart',e=>{startX=e.touches&&e.touches[0]?e.touches[0].clientX:0;stop()},{passive:true});const end=e=>{const t=e.changedTouches&&e.changedTouches[0];if(t){const dx=t.clientX-startX;if(Math.abs(dx)>35){root._adSet(index+(dx>0?1:-1));return}}restart()};root.addEventListener('touchend',end,{passive:true});root.addEventListener('touchcancel',end,{passive:true});document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();else restart()});restart();paint()}
 window.adGo=(id,i)=>{const el=document.getElementById(id);if(el&&el._adSet)el._adSet(i)};
 
 function renderExplore(){let q=(document.getElementById('exploreSearch').value||'').trim(),a=document.getElementById('exploreArea').value,s=document.getElementById('exploreSort').value;let arr=halls.filter(h=>(!q||(h.name+h.area).includes(q))&&(!a||h.area===a));if(s==='price')arr.sort((x,y)=>x.price-y.price);if(s==='rating')arr.sort((x,y)=>y.rating-x.rating);if(s==='capacity')arr.sort((x,y)=>y.capacity-x.capacity);document.getElementById('resultCount').textContent=arr.length+' صالة';document.getElementById('exploreVenues').innerHTML=arr.length?arr.map(card).join(''):'<div class="empty" style="grid-column:1/-1">لا توجد صالات مطابقة للبحث حالياً.</div>'}
@@ -308,7 +372,7 @@ function addHallAdmin(){openModal('إضافة صالة جديدة',`<div class="
 function saveNewHall(){let name=document.getElementById('newHallName').value.trim(),area=document.getElementById('newHallArea').value.trim();if(!name||!area){showToast('أدخل اسم الصالة والمنطقة');return}halls.push({id:Math.max(0,...halls.map(h=>h.id))+1,name,area,capacity:Number(document.getElementById('newHallCap').value)||150,price:Number(document.getElementById('newHallPrice').value)||100000,rating:5,tag:'جديدة',type:'أعراس',image:'assets/img/photo-1519167758481-83f550bb49b3.webp',desc:'صالة مناسبات جديدة.',features:['خدمات مناسبات']});save();closeModal();renderAdmin();renderHome();renderExplore();showToast('تمت إضافة الصالة')}
 
 renderHome();renderExplore();renderProfile();renderOffers();
-document.addEventListener("DOMContentLoaded",()=>{initAdCarousel("topAd",4300);initAdCarousel("middleAd",4300)});
+document.addEventListener("DOMContentLoaded",()=>{initAdCarousel("topAd",4000);initAdCarousel("middleAd",4000)});
 </script>
 <script>
 /* تحديث موسع للمعاينة: حسابات ملاك مستقلة، تحرير الصالة، وسائط، تقييمات و20 صالة افتراضية */
@@ -467,7 +531,7 @@ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 
 <script>
 // Re-initialize carousels after all markup is ready; one timer per carousel.
-(function(){function boot(){['topAd','middleAd'].forEach(id=>{const el=document.getElementById(id);if(!el||el.dataset.carouselReady==='1')return;el.dataset.carouselReady='1';if(typeof initAdCarousel==='function')initAdCarousel(id,4200);});}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();})();
+(function(){function boot(){['topAd','middleAd'].forEach(id=>{const el=document.getElementById(id);if(!el||el.dataset.carouselReady==='1')return;el.dataset.carouselReady='1';if(typeof initAdCarousel==='function')initAdCarousel(id,4000);});}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();})();
 </script>
 
 
