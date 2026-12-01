@@ -1775,10 +1775,13 @@
     }
   }
 
-  window.addEventListener('load', function () {
+  var __eyhHookTries = 0;
+  (function eyhHookLoop() {
     hookLegacyFunctions();
-    setTimeout(hookLegacyFunctions, 400);
-    setTimeout(hookLegacyFunctions, 1500);
-  });
+    __eyhHookTries += 1;
+    if (__eyhHookTries < 40 && (!window.openDetail || !window.openDetail.__eyhHooked)) {
+      setTimeout(eyhHookLoop, 250);
+    }
+  })();
 
 })();
