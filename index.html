@@ -590,6 +590,7 @@ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
  const oldGo=window.go;window.go=function(id){oldGo(id);if(id==='services')renderServiceDirectory();if(id==='provider')renderProviderPortal();};
 })();
 </script>
+<script src="api.js"></script>
 <script>if("serviceWorker" in navigator && location.protocol.startsWith("http")){window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));}</script>
 </body>
 </html>

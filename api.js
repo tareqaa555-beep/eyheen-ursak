@@ -1,0 +1,931 @@
+/* ==========================================================================
+   api.js — ربط واجهة «ايحين عرسك؟» بالخادم الحقيقي
+   --------------------------------------------------------------------------
+   التصميم والشاشات والأسماء كما هي؛ هذا الملف يحلّ مكان طبقة التخزين فقط:
+
+   • القراءة: نجيب الصالات والحجوزات والمواعيد والتقييمات من الخادم ونعبي
+     المتغيّرات العامة نفسها (halls, bookings, hallDates, hallRatings, profile)
+     بنفس شكلها القديم، ثم نعيد رسم الشاشات — فتبقى كل دوال الواجهة تعمل.
+   • الكتابة: كل إجراء يحفظ (حجز، تأكيد/رفض، تعديل صالة، حظر موعد، تقييم)
+     يروح للخادم أولاً، ثم نحدّث النسخة المحلية للعرض السريع.
+   • لو الخادم ما وصل (Render نايم أو النت مقطوع) يرجع التطبيق للوضع التجريبي
+     على localStorage ونعرض شريط «وضع تجريبي» صغير — فمعاينة GitHub Pages
+     ما تنكسر أبداً.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var DEFAULT_BASE = 'https://eyheen-ursak-backend.onrender.com';
+  var BASE = String(window.EYHEEN_API_BASE || DEFAULT_BASE).replace(/\/+$/, '');
+  var TOKEN_KEY = 'eyh_token';
+  var USER_KEY = 'eyh_user';
+
+  var online = false;
+  var checking = false;
+  var synced = false;
+  var bootTimer = null;
+
+  var token = readLocal(TOKEN_KEY) || '';
+  var user = null;
+  try { user = JSON.parse(readLocal(USER_KEY) || 'null'); } catch (e) { user = null; }
+  if (!user || !user.phone) user = null;
+
+  var AR_STATUS = { requested: 'قيد المراجعة', confirmed: 'مؤكد', rejected: 'مرفوض', cancelled: 'ملغى' };
+  var EN_STATUS = { 'مؤكد': 'confirmed', 'مرفوض': 'rejected', 'ملغى': 'cancelled', 'قيد المراجعة': 'requested' };
+
+  /* ─────────────────────────── أدوات ─────────────────────────── */
+
+  function readLocal(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function writeLocal(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* ممتلئ أو خاص */ } }
+  function dropLocal(key) { try { localStorage.removeItem(key); } catch (e) { /* تجاهل */ } }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toast(msg) {
+    if (typeof window.showToast === 'function') window.showToast(msg);
+    else console.log('[ايحين عرسك]', msg);
+  }
+  function sheet(title, html) {
+    if (typeof window.openModal === 'function') window.openModal(title, html);
+  }
+  function closeSheet() {
+    if (typeof window.closeModal === 'function') window.closeModal();
+  }
+  function val(id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
+  function signedIn() { return Boolean(token && user); }
+  function isOwner() { return Boolean(user && (user.role === 'owner' || user.role === 'admin')); }
+
+  /* نسخ احتياطية من دوال التطبيق الأصلية — تُحفظ قبل أي استبدال، ويُستخدم
+     بعضها في الوضع التجريبي (عندما يكون الخادم غير متاح). */
+  var legacyRenderBookings = window.renderBookings;
+  var legacySubmitBooking = window.submitBooking;
+  var legacySetBookingStatus = window.setBookingStatus;
+  var legacyRenderOwner = window.renderOwner;
+  var legacySaveOwnerHall = window.saveOwnerHall;
+  var legacySetHallDate = window.setHallDate;
+  var legacySetOwnerDateRange = window.setOwnerDateRange;
+  var legacySubmitRating = window.submitHallRating;
+  var legacyOpenDetail = window.openDetail;
+  var legacyRenderAdmin = window.renderAdmin;
+  var legacyToggleVisibility = window.toggleHallVisibility;
+  var legacyDeleteHall = window.deleteHall;
+  var legacySaveNewHall = window.saveNewHall;
+  var legacySubmitHallRequest = window.submitHallRequest;
+  var legacySubmitServiceOrder = window.submitServiceOrder;
+
+  /* ─────────────────────────── نداء الخادم ─────────────────────────── */
+
+  function api(path, options) {
+    var opts = options || {};
+    var headers = { Accept: 'application/json' };
+    var init = { method: opts.method || 'GET', headers: headers, cache: 'no-store' };
+    if (opts.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(opts.body);
+    }
+    if (opts.auth !== false && token) headers.Authorization = 'Bearer ' + token;
+
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, opts.timeout || 20000) : null;
+    if (controller) init.signal = controller.signal;
+
+    return fetch(BASE + path, init).then(function (res) {
+      if (timer) clearTimeout(timer);
+      return res.text().then(function (text) {
+        var data = {};
+        try { data = text ? JSON.parse(text) : {}; } catch (e) { data = {}; }
+        if (!res.ok) {
+          var err = new Error(data.error || 'تعذّر إكمال الطلب، جرّب من جديد');
+          err.status = res.status;
+          err.data = data;
+          throw err;
+        }
+        return data;
+      });
+    }, function (cause) {
+      if (timer) clearTimeout(timer);
+      var err = new Error(navigator.onLine === false
+        ? 'النت مقطوع عندك، تحقق من الاتصال وجرّب من جديد'
+        : 'ما وصلنا للخادم، جرّب بعد شوي');
+      err.offline = true;
+      err.cause = cause;
+      throw err;
+    });
+  }
+
+  /* ─────────────────────────── تحويل الأشكال ─────────────────────────── */
+
+  function hallFromApi(h) {
+    var services = Array.isArray(h.services) ? h.services : [];
+    return {
+      id: h.id,
+      name: h.name,
+      area: h.area,
+      city: h.city || 'صنعاء',
+      capacity: Number(h.capacity) || 0,
+      price: Number(h.price_from) || 0,
+      rating: Number(h.rating) || 0,
+      tag: h.tag || 'صالة مناسبات',
+      type: h.type || 'أعراس',
+      image: h.cover_url || '',
+      gallery: Array.isArray(h.gallery) ? h.gallery : [],
+      desc: h.description || '',
+      features: services,
+      services: services,
+      visible: h.visible !== false,
+      phone: h.phone || '',
+      video: h.video_url || '',
+      status: h.status,
+      reviews: Number(h.reviews_count) || 0,
+      ownerId: h.owner_id
+    };
+  }
+
+  function bookingFromApi(b) {
+    return {
+      id: b.id,
+      venueId: b.hall_id,
+      venue: b.hall_name,
+      area: b.hall_area || '',
+      name: b.customer_name || '',
+      phone: b.customer_phone || '',
+      date: b.date,
+      guests: b.guests == null ? '' : b.guests,
+      pack: b.pack || 'الأساسية',
+      type: b.event_type || 'حفل زفاف',
+      notes: b.note || '',
+      price: Number(b.price) || 0,
+      status: AR_STATUS[b.status] || b.status,
+      paymentStatus: b.payment_status || '',
+      notice: b.notice || '',
+      kind: 'hall',
+      createdAt: b.created_at
+    };
+  }
+
+  /* ─────────────────────────── شريط الوضع ─────────────────────────── */
+
+  function chip(show, text) {
+    var el = document.getElementById('eyhModeChip');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'eyhModeChip';
+      el.className = 'pill';
+      el.setAttribute('role', 'status');
+      el.style.cssText = 'position:fixed;top:72px;left:12px;z-index:40;font-size:10px;padding:5px 10px;background:#fff;color:#806b70;border-color:#e8d5cf;box-shadow:0 4px 12px #4822301a';
+      document.body.appendChild(el);
+    }
+    if (text) el.textContent = text;
+    el.style.display = show ? 'inline-block' : 'none';
+  }
+
+  function goOnline() {
+    var wasOffline = !online;
+    online = true;
+    chip(false);
+    if (wasOffline && synced) toast('اتصلنا بالخادم — بياناتك صارت محفوظة على السيرفر');
+  }
+
+  function goOffline() {
+    online = false;
+    chip(true, 'وضع تجريبي');
+  }
+
+  /* ─────────────────────────── الجلسة ─────────────────────────── */
+
+  function applySession(payload) {
+    token = payload.token || '';
+    user = payload.user || null;
+    if (token) writeLocal(TOKEN_KEY, token); else dropLocal(TOKEN_KEY);
+    if (user) writeLocal(USER_KEY, JSON.stringify(user)); else dropLocal(USER_KEY);
+    if (user) {
+      profile = { name: user.name, phone: user.phone };
+      writeLocal('eyh_profile', JSON.stringify(profile));
+    } else {
+      profile = null;
+      dropLocal('eyh_profile');
+    }
+    save();
+    if (typeof renderProfile === 'function') renderProfile();
+    if (typeof renderBookings === 'function') renderBookings();
+  }
+
+  /* ─────────────────────────── المزامنة ─────────────────────────── */
+
+  function pullHalls() {
+    return api('/api/halls', { auth: false }).then(function (data) {
+      var list = (data.halls || []).map(hallFromApi);
+      if (!signedIn()) return list;
+      return api('/api/halls?mine=1').then(function (mine) {
+        (mine.halls || []).map(hallFromApi).forEach(function (h) {
+          var i = indexOfHall(list, h.id);
+          if (i >= 0) list[i] = h; else list.push(h);
+        });
+        return list;
+      }, function () { return list; });
+    }).then(function (list) {
+      halls = list;
+      save();
+      return list;
+    });
+  }
+
+  function indexOfHall(list, id) {
+    for (var i = 0; i < list.length; i += 1) if (Number(list[i].id) === Number(id)) return i;
+    return -1;
+  }
+
+  function pullBookings() {
+    if (!signedIn()) return Promise.resolve([]);
+    var keepLocal = (bookings || []).filter(function (b) { return b && (b.kind === 'service' || b.serviceId); });
+    return api('/api/bookings/mine').then(function (data) {
+      var mine = (data.bookings || []).map(bookingFromApi);
+      if (!isOwner()) return mine.concat(keepLocal);
+      return api('/api/bookings/mine?as=owner').then(function (own) {
+        var map = {};
+        mine.forEach(function (b) { map[b.id] = b; });
+        (own.bookings || []).map(bookingFromApi).forEach(function (b) { map[b.id] = b; });
+        return Object.keys(map).map(function (k) { return map[k]; }).concat(keepLocal);
+      }, function () { return mine.concat(keepLocal); });
+    }).then(function (list) {
+      bookings = list;
+      save();
+      return list;
+    });
+  }
+
+  function hydrateHall(id) {
+    var hallDatesMap = {};
+    return api('/api/halls/' + id, { auth: false }).then(function (data) {
+      var hall = hallFromApi(data.hall);
+      var i = indexOfHall(halls, hall.id);
+      if (i >= 0) halls[i] = Object.assign({}, halls[i], hall); else halls.push(hall);
+      var ratings = (data.ratings || []).map(function (r) {
+        return { name: r.user_name, stars: r.stars, comment: r.comment || '', date: r.created_at };
+      });
+      if (ratings.length) hallRatings[id] = ratings;
+      save();
+      return api('/api/halls/' + id + '/dates', { auth: false });
+    }).then(function (dates) {
+      (dates.dates || []).forEach(function (d) {
+        if (d.state === 'booked') hallDatesMap[d.date] = 'غير متاح';
+        else if (d.state === 'available') hallDatesMap[d.date] = 'متاح';
+      });
+      hallDates[id] = hallDatesMap;
+      save();
+    }).catch(function (err) {
+      if (err.offline) goOffline();
+    });
+  }
+
+  function rerender() {
+    try {
+      if (typeof renderProfile === 'function') renderProfile();
+      if (typeof renderHome === 'function') renderHome();
+      if (typeof renderExplore === 'function') renderExplore();
+      if (typeof renderOffers === 'function') renderOffers();
+      var active = document.querySelector('.screen.active');
+      if (active) {
+        if (active.id === 'bookings' && typeof renderBookings === 'function') renderBookings();
+        if (active.id === 'owner' && typeof renderOwner === 'function') renderOwner();
+        if (active.id === 'admin' && typeof renderAdmin === 'function') renderAdmin();
+      }
+    } catch (e) { console.warn('[ايحين عرسك] فشل إعادة الرسم:', e); }
+  }
+
+  function refresh() {
+    return pullHalls().then(pullBookings).then(function () {
+      synced = true;
+      rerender();
+    });
+  }
+
+  function boot(tries) {
+    if (checking) return Promise.resolve();
+    checking = true;
+    chip(true, 'جارٍ الاتصال…');
+    return api('/api/health', { auth: false, timeout: 15000 })
+      .then(function (health) {
+        if (!health.ok) throw new Error('الخادم غير مهيأ');
+        goOnline();
+        if (!signedIn()) return null;
+        return api('/api/auth/me').then(function (me) {
+          user = me.user;
+          writeLocal(USER_KEY, JSON.stringify(user));
+          profile = { name: user.name, phone: user.phone };
+          save();
+        }).catch(function (err) {
+          if (err.status === 401) { dropLocal(TOKEN_KEY); dropLocal(USER_KEY); token = ''; user = null; profile = null; }
+        });
+      })
+      .then(refresh)
+      .then(function () { checking = false; })
+      .catch(function (err) {
+        checking = false;
+        goOffline();
+        if (err && err.status === 401) { token = ''; user = null; }
+        var n = tries || 0;
+        // Render المجاني ينام ويصحى ببطء: نعيد المحاولة بهدوء في الخلفية.
+        if (n < 4) {
+          clearTimeout(bootTimer);
+          bootTimer = setTimeout(function () { boot(n + 1); }, 15000);
+        }
+      });
+  }
+
+  /* ─────────────────────────── الدخول والتسجيل ─────────────────────────── */
+
+  window.eyhAuth = function (mode) {
+    var phone = val('authPhone');
+    var pin = val('authPin');
+    var name = val('authName');
+    var wantsOwner = Boolean(document.getElementById('authOwner') && document.getElementById('authOwner').checked);
+
+    if (!/^[0-9+\s-]{7,}$/.test(phone)) { toast('اكتب رقم هاتفك كامل'); return; }
+    if (!/^\d{4,6}$/.test(pin)) { toast('الرمز السري لازم من 4 إلى 6 أرقام'); return; }
+    if (mode === 'register' && name.length < 2) { toast('اكتب اسمك كامل عشان يظهر للصالة'); return; }
+
+    var btn = document.getElementById('authSubmitBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'لحظة…'; }
+
+    var body = mode === 'register'
+      ? { phone: phone, name: name, pin: pin, role: wantsOwner ? 'owner' : 'customer' }
+      : { phone: phone, pin: pin };
+
+    api(mode === 'register' ? '/api/auth/register' : '/api/auth/login', { method: 'POST', auth: false, body: body, timeout: 25000 })
+      .then(function (data) {
+        goOnline();
+        applySession(data);
+        closeSheet();
+        toast('أهلاً ' + data.user.name + '، دخلت على حسابك');
+        return refresh().then(function () {
+          if (activeScreen() === 'owner') { startOwnerPortal(); }
+        });
+      })
+      .catch(function (err) {
+        if (err.offline) goOffline();
+        toast(err.message || 'ما قدرنا ندخّلك، تحقق من الرقم والرمز');
+      })
+      .then(function () { if (btn) { btn.disabled = false; btn.textContent = 'دخول'; } });
+  };
+
+  window.eyhLogout = function () {
+    applySession({ token: '', user: null });
+    toast('خرجت من حسابك');
+    rerender();
+  };
+
+  function activeScreen() {
+    var el = document.querySelector('.screen.active');
+    return el ? el.id : '';
+  }
+
+  window.openLogin = function () {
+    if (!online) {
+      // بلا خادم ما فيه حساب حقيقي — نرجع لورقة البيانات المحلية القديمة.
+      return sheet('بيانات الحساب',
+        '<div class="form-grid">' +
+        '<div class="field full"><label>الاسم</label><input id="loginName" value="' + (profile ? esc(profile.name) : '') + '" placeholder="اسمك الكامل"></div>' +
+        '<div class="field full"><label>رقم الهاتف</label><input id="loginPhone" value="' + (profile ? esc(profile.phone) : '') + '" placeholder="7xxxxxxxx"></div>' +
+        '</div><button class="primary full" onclick="saveProfile()">حفظ البيانات</button>' +
+        '<p class="muted" style="font-size:10px;line-height:1.8">وضع تجريبي: الخادم غير متاح الآن، فالحساب محفوظ على جهازك فقط.</p>');
+    }
+
+    var head = user
+      ? '<p class="muted" style="font-size:12px;line-height:1.9">أنت داخل باسم <b>' + esc(user.name) + '</b> — رقمك ' + esc(user.phone) + '.</p>'
+      : '<p class="muted" style="font-size:12px;line-height:1.9">سجّل دخولك عشان طلبك يوصل للصالة فعلاً، وتتابع حالته من أي جهاز.</p>';
+
+    sheet('دخول حسابك', head +
+      '<div class="field"><label>رقم الهاتف</label><input id="authPhone" inputmode="tel" placeholder="7xxxxxxxx" value="' + (user ? esc(user.phone) : '') + '"></div>' +
+      '<div class="field" style="margin-top:10px"><label>الرمز السري (4 إلى 6 أرقام)</label><input id="authPin" type="password" inputmode="numeric" placeholder="••••"></div>' +
+      '<div class="field" style="margin-top:10px"><label>اسمك — للحساب الجديد</label><input id="authName" placeholder="اسمك الكامل" value="' + (user ? esc(user.name) : '') + '"></div>' +
+      '<label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:10px"><input id="authOwner" type="checkbox" style="width:auto"> <span>عندي صالة وأحتاج حساب مالك</span></label>' +
+      '<button class="primary full" id="authSubmitBtn" style="margin-top:12px" onclick="window.eyhAuth(\'login\')">دخول</button>' +
+      '<button class="pill" style="width:100%;margin-top:8px" onclick="window.eyhAuth(\'register\')">ما عندي حساب — افتح حساب جديد</button>' +
+      '<div class="notice" style="margin-top:12px">بصراحة: ما فيه رسائل تحقق SMS في هذه المرحلة — رمزك السري هو اللي يحمي حسابك، لا تشاركه مع أحد.</div>');
+  };
+
+  /* ─────────────────────────── شاشة الحساب ─────────────────────────── */
+
+  window.renderProfile = function () {
+    var nameEl = document.getElementById('profileName');
+    var phoneEl = document.getElementById('profilePhone');
+    if (!nameEl || !phoneEl) return;
+
+    if (user) {
+      nameEl.textContent = user.name;
+      phoneEl.textContent = user.phone;
+    } else {
+      nameEl.textContent = 'ضيف ايحين عرسك';
+      phoneEl.textContent = online ? 'سجّل دخولك عشان تتابع حجوزاتك' : 'سجّل بياناتك لتسهيل متابعة حجوزاتك';
+    }
+
+    var list = document.querySelector('#profile .menu-list');
+    if (list) {
+      var row = document.getElementById('eyhAuthRow');
+      if (!row) {
+        row = document.createElement('button');
+        row.id = 'eyhAuthRow';
+        row.className = 'menu-row';
+        list.insertBefore(row, list.firstChild);
+      }
+      if (user) {
+        row.innerHTML = '<span>⇦ تسجيل الخروج (' + esc(user.phone) + ')</span><span>›</span>';
+        row.onclick = window.eyhLogout;
+      } else {
+        row.innerHTML = '<span>♙ تسجيل الدخول أو حساب جديد</span><span>›</span>';
+        row.onclick = window.openLogin;
+      }
+    }
+
+    var notice = document.querySelector('#profile .notice');
+    if (notice && online) {
+      notice.textContent = 'حسابك محفوظ على الخادم، وتقدر تفتحه من أي جهاز. ما فيه رسائل تحقق SMS في هذه المرحلة — احتفظ برمزك السري.';
+    }
+  };
+
+  /* ─────────────────────────── شاشة الحجوزات ─────────────────────────── */
+
+  window.renderBookings = function () {
+    if (typeof legacyRenderBookings === 'function') legacyRenderBookings.call(window);
+
+    var box = document.getElementById('myBookings');
+    if (!box) return;
+
+    var banner = document.getElementById('eyhGuestBanner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'eyhGuestBanner';
+      banner.className = 'notice';
+      banner.style.margin = '0 0 12px';
+      box.parentNode.insertBefore(banner, box);
+    }
+    if (user) {
+      banner.style.display = 'none';
+      return;
+    }
+    banner.style.display = 'block';
+    banner.innerHTML = 'أنت تتصفح بدون حساب. الطلبات اللي ترسلها الآن تنحفظ على جهازك فقط، وما توصل للصالة ولا تظهر في أي جهاز ثاني.' +
+      '<div class="notice-actions"><button class="primary" onclick="window.openLogin()">سجّل دخولك أو افتح حساب</button></div>';
+  };
+
+  /* ─────────────────────────── الحجز ─────────────────────────── */
+
+  window.submitBooking = function () {
+    if (!online) return legacySubmitBooking ? legacySubmitBooking() : null;
+
+    var name = val('bookName');
+    var phone = val('bookPhone');
+    var date = val('bookDate');
+
+    if (!name || !phone || !date) { toast('أدخل الاسم ورقم الهاتف وتاريخ المناسبة'); return; }
+    if (!/^\d{7,15}$/.test(phone.replace(/[+\s-]/g, ''))) { toast('تحقق من رقم الهاتف'); return; }
+    if (!selectedHall) { toast('اختر الصالة أول'); return; }
+    if (!user) { toast('سجّل دخولك أول عشان يوصل طلب الحجز باسمك'); window.openLogin(); return; }
+
+    api('/api/bookings', {
+      method: 'POST',
+      timeout: 25000,
+      body: {
+        hall_id: selectedHall.id,
+        date: date,
+        guests: Number(val('bookGuests')) || null,
+        pack: val('bookPackage') || 'الأساسية',
+        event_type: val('bookType') || 'حفل زفاف',
+        note: val('bookNotes'),
+        price: Number(selectedHall.price) || 0
+      }
+    }).then(function (data) {
+      goOnline();
+      var b = bookingFromApi(data.booking);
+      bookings.unshift(b);
+      save();
+      document.getElementById('bookName').value = '';
+      document.getElementById('bookPhone').value = '';
+      document.getElementById('bookDate').value = '';
+      document.getElementById('bookNotes').value = '';
+      renderBookings();
+      go('bookings');
+      toast('وصل طلبك للصالة، وبنبلغك هنا أول ما يتم التأكيد');
+      hydrateHall(selectedHall.id);
+    }).catch(function (err) {
+      if (err.offline) { goOffline(); toast('الخادم ما وصل، جرّب بعد شوي — أو أكمل في الوضع التجريبي'); return; }
+      if (err.status === 401) { window.openLogin(); }
+      toast(err.message || 'ما قدرنا نرسل الطلب');
+    });
+  };
+
+  window.setBookingStatus = function (id, status) {
+    if (!online) return legacySetBookingStatus ? legacySetBookingStatus(id, status) : null;
+    var en = EN_STATUS[status] || status;
+    api('/api/bookings/' + id, { method: 'PATCH', body: { status: en } }).then(function (data) {
+      goOnline();
+      var mapped = bookingFromApi(data.booking);
+      for (var i = 0; i < bookings.length; i += 1) {
+        if (String(bookings[i].id) === String(id)) { bookings[i] = Object.assign({}, bookings[i], mapped); break; }
+      }
+      save();
+      renderOwner();
+      if (activeScreen() === 'admin' && typeof renderAdmin === 'function') renderAdmin();
+      renderBookings();
+      toast(status === 'مؤكد' ? 'تم تأكيد الحجز ووصل الإشعار للعميل' : 'تم تحديث حالة الحجز');
+    }).catch(function (err) {
+      if (err.offline) goOffline();
+      toast(err.message || 'ما قدرنا نحدّث الحجز');
+    });
+  };
+
+  /* ─────────────────────────── بوابة صاحب الصالة ─────────────────────────── */
+
+  function myHalls() {
+    if (!user) return [];
+    return halls.filter(function (h) { return String(h.ownerId) === String(user.id); });
+  }
+
+  function startOwnerPortal() {
+    var list = myHalls();
+    if (!list.length) {
+      startGuestOwnerSheet();
+      return;
+    }
+    activeOwnerHallId = list[0].id;
+    writeLocal('eyh_active_owner', String(activeOwnerHallId));
+    renderOwner();
+    go('owner');
+  }
+
+  function startGuestOwnerSheet() {
+    if (!signedIn()) { window.openOwnerLogin(); return; }
+    sheet('ما فيه صالة باسمك', '<p class="muted" style="font-size:12px;line-height:1.9">حسابك مسجّل، لكن ما فيه صالة مرتبطة فيه. اطلب إضافة صالتك من «طلب إضافة صالة جديدة»، وبعد ما تعتمدها الإدارة تظهر لوحتك هنا.</p>' +
+      '<button class="primary full" onclick="closeModal();openHallRequest()">اطلب إضافة صالتك</button>');
+  }
+
+  window.openOwnerLogin = function () {
+    if (!online) {
+      return sheet('بوابة أصحاب الصالات',
+        '<p class="muted" style="font-size:12px;line-height:1.9">الخادم غير متاح الآن، فالدخول هنا تجريبي.</p>' +
+        '<div class="field"><label>رمز العرض التجريبي</label><input id="ownerCode" type="password" placeholder="1234"></div>' +
+        '<button class="primary full" onclick="if(document.getElementById(\'ownerCode\').value===\'1234\'){closeModal();document.getElementById(\'ownerHallSelect\').value=1;renderOwner();go(\'owner\')}else showToast(\'رمز العرض غير صحيح\')">دخول بوابة الصالة</button>');
+    }
+    sheet('دخول لوحة صاحب الصالة',
+      '<p class="muted" style="font-size:12px;line-height:1.9">ادخل برقم هاتفك والرمز السري اللي سجّلت به حساب صاحب الصالة.</p>' +
+      '<div class="field"><label>رقم الهاتف</label><input id="ownerLoginUser" inputmode="tel" placeholder="رقم الهاتف المسجّل"></div>' +
+      '<div class="field" style="margin-top:10px"><label>الرمز السري</label><input id="ownerLoginPass" type="password" inputmode="numeric" placeholder="••••"></div>' +
+      '<button class="primary full" onclick="window.loginHallOwner()">دخول لوحة صالتي</button>' +
+      '<div class="notice" style="margin-top:12px">لوحة الصالة تعرض حجوزات صالتك ومواعيدها فقط. ما فيه رسائل تحقق SMS في هذه المرحلة.</div>');
+  };
+
+  window.loginHallOwner = function () {
+    if (!online) return;
+    var u = val('ownerLoginUser');
+    var p = val('ownerLoginPass');
+    api('/api/auth/login', { method: 'POST', auth: false, body: { phone: u, pin: p }, timeout: 25000 })
+      .then(function (data) {
+        goOnline();
+        if (data.user.role !== 'owner' && data.user.role !== 'admin') {
+          throw new Error('هذا حساب عميل، ما عنده صالة. اطلب تحويله لمالك من إدارة المنصة.');
+        }
+        applySession(data);
+        closeSheet();
+        return refresh().then(function () { startOwnerPortal(); });
+      })
+      .catch(function (err) {
+        if (err.offline) goOffline();
+        toast(err.message || 'بيانات الدخول غير صحيحة');
+      });
+  };
+
+  window.renderOwner = function () {
+    if (!online) return legacyRenderOwner ? legacyRenderOwner.call(window) : null;
+
+    var list = myHalls();
+    if (user && user.role === 'admin' && !list.length) list = halls.slice();
+    if (!list.length) {
+      document.getElementById('ownerMetrics').innerHTML = '';
+      document.getElementById('ownerRequests').innerHTML = '<div class="empty">ما فيه صالة مربوطة بحسابك بعد.</div>';
+      return;
+    }
+
+    var current = list.filter(function (h) { return Number(h.id) === Number(activeOwnerHallId); })[0] || list[0];
+    activeOwnerHallId = current.id;
+
+    var own = bookings.filter(function (b) { return Number(b.venueId) === Number(activeOwnerHallId); });
+
+    document.getElementById('ownerMetrics').innerHTML = '' +
+      '<div class="metric"><span>إجمالي الطلبات</span><b>' + own.length + '</b></div>' +
+      '<div class="metric"><span>قيد المراجعة</span><b>' + own.filter(function (b) { return b.status === 'قيد المراجعة'; }).length + '</b></div>' +
+      '<div class="metric"><span>مؤكدة</span><b>' + own.filter(function (b) { return b.status === 'مؤكد'; }).length + '</b></div>' +
+      '<div class="metric"><span>التقييم</span><b>★ ' + (current.rating || '—') + '</b></div>';
+
+    document.getElementById('ownerRequests').innerHTML = own.length
+      ? own.map(function (b) {
+        var paid = b.paymentStatus && b.paymentStatus.indexOf('بانتظار') !== 0;
+        return '<div class="booking-row"><div class="booking-info"><b>' + esc(b.name) + ' – ' + esc(b.venue) + '</b>' +
+          '<p>' + esc(b.date) + ' · ' + esc(b.phone) + ' · ' + esc(b.guests || '—') + ' شخص</p>' +
+          '<span class="status">' + esc(b.status) + '</span>' +
+          '<p class="muted" style="font-size:11px">' + esc(b.notice || '') + '</p>' +
+          (paid ? '<div class="payment-card"><b>🔔 إشعار دفع وارد</b><p>' + esc(b.paymentStatus) + '</p></div>' : '') +
+          '</div><div>' +
+          (b.status === 'قيد المراجعة'
+            ? '<button class="mini-btn" onclick="setBookingStatus(' + b.id + ',\'مؤكد\')">تأكيد الحجز</button>' +
+              '<button class="mini-btn" onclick="setBookingStatus(' + b.id + ',\'مرفوض\')">رفض</button>'
+            : '<button class="mini-btn" onclick="notifyCustomerWhatsApp(bookings.find(x=>String(x.id)===\'' + b.id + '\'))">واتساب</button>') +
+          '</div></div>';
+      }).join('')
+      : '<div class="empty">لا توجد طلبات لهذه الصالة بعد.</div>';
+
+    var sel = document.getElementById('ownerHallSelect');
+    if (sel) {
+      sel.innerHTML = list.map(function (h) { return '<option value="' + h.id + '">' + esc(h.name) + '</option>'; }).join('');
+      sel.value = String(activeOwnerHallId);
+      sel.onchange = function () {
+        activeOwnerHallId = Number(sel.value);
+        writeLocal('eyh_active_owner', String(activeOwnerHallId));
+        window.renderOwner();
+        hydrateHall(activeOwnerHallId);
+      };
+    }
+
+    // زر «تعديل بيانات الصالة» في الشاشة كان تجريبياً؛ نوصله بالخادم بنفس النافذة والكلاسات.
+    var editBtn = document.querySelector('#owner .section-card:last-of-type .primary');
+    if (editBtn) {
+      editBtn.onclick = function () { openOwnerEdit(current); };
+    }
+
+    if (typeof renderOwnerCalendarControls === 'function') renderOwnerCalendarControls();
+  };
+
+  function openOwnerEdit(h) {
+    sheet('تعديل بيانات ' + h.name,
+      '<div class="form-grid">' +
+      '<div class="field full"><label>اسم الصالة</label><input id="ohName" value="' + esc(h.name) + '"></div>' +
+      '<div class="field"><label>المنطقة</label><input id="ohArea" value="' + esc(h.area) + '"></div>' +
+      '<div class="field"><label>الهاتف</label><input id="ohPhone" inputmode="tel" value="' + esc(h.phone || '') + '"></div>' +
+      '<div class="field"><label>السعة</label><input id="ohCapacity" type="number" value="' + Number(h.capacity) + '"></div>' +
+      '<div class="field"><label>السعر يبدأ من</label><input id="ohPrice" type="number" value="' + Number(h.price) + '"></div>' +
+      '<div class="field full"><label>الخدمات (افصل بفاصلة)</label><input id="ohServices" value="' + esc((h.features || []).join('، ')) + '"></div>' +
+      '<div class="field full"><label>نبذة</label><textarea id="ohDesc" rows="3">' + esc(h.desc || '') + '</textarea></div>' +
+      '</div>' +
+      '<button class="primary full" onclick="window.saveOwnerHall()">حفظ التعديلات على الخادم</button>' +
+      '<p class="muted" style="font-size:10px;line-height:1.8">الصور والفيديو تبقى على جهازك حالياً؛ رفعها للسيرفر في المرحلة الجاية.</p>');
+  }
+
+  window.openOwnerEdit = openOwnerEdit;
+
+  window.saveOwnerHall = function () {
+    if (!online || !user) return legacySaveOwnerHall ? legacySaveOwnerHall() : null;
+    var h = halls.filter(function (x) { return Number(x.id) === Number(activeOwnerHallId); })[0];
+    if (!h) return;
+    api('/api/halls/' + h.id, {
+      method: 'PATCH',
+      body: {
+        name: val('ohName') || h.name,
+        area: val('ohArea') || h.area,
+        phone: val('ohPhone'),
+        capacity: Number(val('ohCapacity')) || h.capacity,
+        price_from: Number(val('ohPrice')) || h.price,
+        description: val('ohDesc'),
+        services: val('ohServices').split(/[،,]/).map(function (x) { return x.trim(); }).filter(Boolean)
+      }
+    }).then(function (data) {
+      var mapped = hallFromApi(data.hall);
+      var i = indexOfHall(halls, h.id);
+      if (i >= 0) halls[i] = Object.assign({}, halls[i], mapped);
+      save();
+      closeSheet();
+      renderOwner();
+      renderHome();
+      renderExplore();
+      renderOffers();
+      toast('تم حفظ بيانات الصالة على الخادم');
+    }).catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نحفظ التعديلات'); });
+  };
+
+  window.setHallDate = function (status) {
+    if (!online) return legacySetHallDate ? legacySetHallDate(status) : null;
+    var hallId = Number((document.getElementById('ownerHallSelect') || {}).value) || activeOwnerHallId;
+    var date = val('ownerDate');
+    if (!date) { toast('اختر التاريخ أولاً'); return; }
+    api('/api/halls/' + hallId + '/dates', {
+      method: 'POST',
+      body: { dates: [date], state: status === 'متاح' ? 'available' : 'booked' }
+    }).then(function () {
+      return hydrateHall(hallId);
+    }).then(function () {
+      if (typeof renderOwnerCalendarControls === 'function') renderOwnerCalendarControls();
+      if (selectedHall && Number(selectedHall.id) === hallId && typeof renderCalendar === 'function') renderCalendar();
+      toast('تم تحديث حالة الموعد: ' + status);
+    }).catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نحدّث الموعد'); });
+  };
+
+  window.setOwnerDateRange = function (status) {
+    if (!online) return legacySetOwnerDateRange ? legacySetOwnerDateRange(status) : null;
+    var hallId = Number((document.getElementById('ownerHallSelect') || {}).value) || activeOwnerHallId;
+    var from = val('ownerDateFrom');
+    var to = val('ownerDateTo') || from;
+    if (!from) { toast('حدد تاريخ البداية'); return; }
+    var start = new Date(from + 'T12:00:00');
+    var end = new Date(to + 'T12:00:00');
+    if (end < start) { toast('تاريخ النهاية لازم يكون بعد البداية'); return; }
+    var dates = [];
+    for (var d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      dates.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'));
+      if (dates.length > 180) break;
+    }
+    api('/api/halls/' + hallId + '/dates', {
+      method: 'POST',
+      body: { dates: dates, state: status === 'متاح' ? 'available' : 'booked' }
+    }).then(function () { return hydrateHall(hallId); })
+      .then(function () {
+        if (typeof renderOwnerCalendarControls === 'function') renderOwnerCalendarControls();
+        toast('تم تحديث ' + dates.length + ' موعد: ' + status);
+      })
+      .catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نحدّث المواعيد'); });
+  };
+
+  /* ─────────────────────────── التقييم ─────────────────────────── */
+
+  window.submitHallRating = function (id) {
+    if (!online) return legacySubmitRating ? legacySubmitRating(id) : null;
+    var stars = Number(val('reviewStars')) || 5;
+    var comment = val('reviewText');
+    var nameInput = val('reviewName');
+    if (!user && !nameInput) { toast('سجّل دخولك عشان يوصل تقييمك باسمك'); window.openLogin(); return; }
+    if (!user) { toast('سجّل دخولك عشان يوصل تقييمك باسمك'); window.openLogin(); return; }
+    api('/api/halls/' + id + '/ratings', { method: 'POST', body: { stars: stars, comment: comment } })
+      .then(function () { return hydrateHall(id); })
+      .then(function () {
+        toast('شكراً لك، وصل تقييمك');
+        closeSheet();
+        openDetail(id);
+        renderHome();
+        renderExplore();
+      })
+      .catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نرسل التقييم'); });
+  };
+
+  /* ─────────────────────────── تفاصيل الصالة ─────────────────────────── */
+
+  window.openDetail = function (id) {
+    if (!online) return legacyOpenDetail ? legacyOpenDetail(id) : null;
+    hydrateHall(id).then(function () {
+      if (legacyOpenDetail) legacyOpenDetail(id);
+      var note = document.querySelector('#venueDetail .calendar-box .muted');
+      if (note) note.textContent = 'التقويم محدّث من الخادم: الأخضر متاح، الأحمر محجوز، والبرتقالي طلب قيد المراجعة.';
+    });
+  };
+
+  /* ─────────────────────────── لوحة الإدارة ─────────────────────────── */
+
+  window.openAdminLogin = function () {
+    if (!online) {
+      return sheet('دخول مدير المنصة',
+        '<div class="field"><label>رمز العرض التجريبي</label><input id="adminCode" type="password" placeholder="1234"></div>' +
+        '<button class="primary full" onclick="if(document.getElementById(\'adminCode\').value===\'1234\'){closeModal();renderAdmin();go(\'admin\')}else showToast(\'رمز العرض غير صحيح\')">دخول لوحة الإدارة</button>');
+    }
+    sheet('دخول مدير المنصة',
+      '<p class="muted" style="font-size:12px;line-height:1.9">دخول بحساب الإدارة المسجّل على الخادم.</p>' +
+      '<div class="field"><label>رقم الهاتف</label><input id="adminPhone" inputmode="tel" placeholder="رقم هاتف الإدارة"></div>' +
+      '<div class="field" style="margin-top:10px"><label>الرمز السري</label><input id="adminPin" type="password" inputmode="numeric" placeholder="••••"></div>' +
+      '<button class="primary full" onclick="window.eyhAdminLogin()">دخول لوحة الإدارة</button>' +
+      '<div class="notice" style="margin-top:12px">لوحة الإدارة للمنصة فقط: تراقب الصالات والحجوزات والمستخدمين.</div>');
+  };
+
+  window.eyhAdminLogin = function () {
+    var phone = val('adminPhone');
+    var pin = val('adminPin');
+    api('/api/auth/login', { method: 'POST', auth: false, body: { phone: phone, pin: pin }, timeout: 25000 })
+      .then(function (data) {
+        goOnline();
+        if (data.user.role !== 'admin') throw new Error('هذا الحساب ليس حساب إدارة');
+        applySession(data);
+        closeSheet();
+        return refresh().then(function () { renderAdmin(); go('admin'); });
+      })
+      .catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'بيانات الدخول غير صحيحة'); });
+  };
+
+  window.renderAdmin = function () {
+    if (!online || !user || user.role !== 'admin') {
+      return legacyRenderAdmin ? legacyRenderAdmin.call(window) : null;
+    }
+    api('/api/admin/summary').then(function (data) {
+      var s = data.summary;
+      var box = document.getElementById('adminMetrics');
+      if (box) {
+        box.innerHTML = '' +
+          '<div class="metric"><span>الصالات المدرجة</span><b>' + s.halls_total + '</b></div>' +
+          '<div class="metric"><span>حجوزات مؤكدة</span><b>' + s.bookings_confirmed + '</b></div>' +
+          '<div class="metric"><span>قيد المراجعة</span><b>' + s.bookings_requested + '</b></div>' +
+          '<div class="metric"><span>المستخدمون</span><b>' + s.users_total + '</b></div>';
+      }
+      if (typeof window.adminTab === 'function' && typeof adminMode !== 'undefined') {
+        window.adminTab(adminMode, document.querySelector('.admin-tab.active'));
+        if (box) {
+          box.innerHTML = '' +
+            '<div class="metric"><span>الصالات المدرجة</span><b>' + s.halls_total + '</b></div>' +
+            '<div class="metric"><span>حجوزات مؤكدة</span><b>' + s.bookings_confirmed + '</b></div>' +
+            '<div class="metric"><span>قيد المراجعة</span><b>' + s.bookings_requested + '</b></div>' +
+            '<div class="metric"><span>المستخدمون</span><b>' + s.users_total + '</b></div>';
+        }
+      }
+    }).catch(function (err) {
+      if (err.offline) goOffline();
+      if (err.status === 401 || err.status === 403) { toast('سجّل دخولك بحساب الإدارة'); window.openAdminLogin(); }
+      else toast(err.message || 'ما قدرنا نجيب ملخص المنصة');
+    });
+  };
+
+  window.toggleHallVisibility = function (id) {
+    if (!online || !user || user.role !== 'admin') {
+      return legacyToggleVisibility ? legacyToggleVisibility(id) : null;
+    }
+    var h = halls.filter(function (x) { return Number(x.id) === Number(id); })[0];
+    if (!h) return;
+    var next = h.visible === false;
+    api('/api/admin/halls/' + id, { method: 'PATCH', body: { visible: next } })
+      .then(function (data) {
+        h.visible = data.hall.visible;
+        save();
+        renderAdmin(); renderHome(); renderExplore(); renderOffers();
+        toast(h.visible ? 'تم إظهار الصالة للعملاء' : 'تم إخفاء الصالة من الواجهة');
+      })
+      .catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نحدّث الصالة'); });
+  };
+
+  window.deleteHall = function (id) {
+    if (!online || !user || user.role !== 'admin') {
+      return legacyDeleteHall ? legacyDeleteHall(id) : null;
+    }
+    var h = halls.filter(function (x) { return Number(x.id) === Number(id); })[0];
+    if (!h) return;
+    if (!window.confirm('إخفاء «' + h.name + '» من الواجهة؟ (الحذف النهائي غير مفعّل بعد — الصالة تُخفى فقط)')) return;
+    api('/api/admin/halls/' + id, { method: 'PATCH', body: { visible: false, status: 'draft' } })
+      .then(function () {
+        h.visible = false;
+        save();
+        renderAdmin(); renderHome(); renderExplore(); renderOffers();
+        toast('تم إخفاء الصالة من الواجهة');
+      })
+      .catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نخفي الصالة'); });
+  };
+
+  window.saveNewHall = function () {
+    if (!online || !user || user.role !== 'admin') {
+      return legacySaveNewHall ? legacySaveNewHall() : null;
+    }
+    var name = val('newHallName');
+    var area = val('newHallArea');
+    if (!name || !area) { toast('أدخل اسم الصالة والمنطقة'); return; }
+    api('/api/halls', {
+      method: 'POST',
+      body: {
+        name: name,
+        area: area,
+        city: 'صنعاء',
+        capacity: Number(val('newHallCap')) || 150,
+        price_from: Number(val('newHallPrice')) || 100000,
+        status: 'draft'
+      }
+    }).then(function (data) {
+      halls.push(hallFromApi(data.hall));
+      save();
+      closeSheet();
+      renderAdmin(); renderHome(); renderExplore(); renderOffers();
+      toast('أضفنا الصالة كمسودة — انشرها من تبويب الصالات');
+    }).catch(function (err) { if (err.offline) goOffline(); toast(err.message || 'ما قدرنا نضيف الصالة'); });
+  };
+
+  /* ─────────────────────────── ما زال محلياً (بصدق) ─────────────────────────── */
+
+  window.submitHallRequest = function () {
+    if (!online) return legacySubmitHallRequest ? legacySubmitHallRequest() : null;
+    if (legacySubmitHallRequest) legacySubmitHallRequest();
+    setTimeout(function () { toast('انحفظ طلبك على جهازك — طلبات الصالات الجديدة تُرسل حالياً برقم المنصة 777000000'); }, 1200);
+  };
+
+  window.submitServiceOrder = function (id) {
+    if (!online) return legacySubmitServiceOrder ? legacySubmitServiceOrder(id) : null;
+    if (legacySubmitServiceOrder) legacySubmitServiceOrder(id);
+    setTimeout(function () { toast('طلب الخدمة انحفظ على جهازك — ربط طلبات الخدمات بالخادم في المرحلة الجاية'); }, 1200);
+  };
+
+  /* ─────────────────────────── الإقلاع ─────────────────────────── */
+
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { boot(0); }, { once: true });
+  } else {
+    boot(0);
+  }
+
+  window.eyhApi = {
+    base: BASE,
+    online: function () { return online; },
+    user: function () { return user; },
+    refresh: refresh,
+    retry: function () { return boot(0); }
+  };
+})();
