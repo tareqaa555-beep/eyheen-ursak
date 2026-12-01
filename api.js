@@ -1791,4 +1791,153 @@
     }
   })();
 
+
+  /* ───────────────────── لوحة مقدم الخدمة ───────────────────── */
+
+  var PV_STATUS = { requested: 'قيد المراجعة', confirmed: 'مؤكد', rejected: 'مرفوض', cancelled: 'ملغى' };
+
+  function pvMetric(label, value) {
+    return '<div class="metric"><span>' + label + '</span><b>' + value + '</b></div>';
+  }
+
+  function pvRequestCard(r, prices) {
+    var wa = r.customer_phone
+      ? 'https://wa.me/' + ('967' + String(r.customer_phone).replace(/^0/, '')).replace(/^967967/, '967') +
+        '?text=' + encodeURIComponent('أهلاً ' + (r.customer_name || '') + '، بخصوص طلبك في ' + (r.service_title || '') + ' بتاريخ ' + r.date)
+      : '#';
+    return '<div class="booking-row">' +
+      '<div class="booking-info"><b>' + esc(r.customer_name || 'عميل') + '</b>' +
+      '<p>' + (r.date || '') + ' · ' + (r.slot === 'morning' ? 'صباحاً' : r.slot === 'evening' ? 'مساءً' : 'اليوم كله') +
+      ' · ' + (r.guests || '—') + ' ضيف</p>' +
+      (r.note ? '<p class="muted">' + esc(r.note) + '</p>' : '') +
+      '<span class="status ' + (r.status === 'confirmed' ? 'ok' : r.status === 'rejected' ? 'no' : '') + '">' +
+      (PV_STATUS[r.status] || r.status) + '</span></div>' +
+      '<div style="display:grid;gap:6px">' +
+      (r.status === 'requested'
+        ? '<button class="table-action" onclick="window.pvAct(' + r.id + ',&quot;confirm&quot;)">تأكيد</button>' +
+          '<button class="table-action danger" onclick="window.pvAct(' + r.id + ',&quot;reject&quot;)">رفض</button>'
+        : '') +
+      '<a class="mini-btn" style="text-align:center" target="_blank" rel="noopener" href="' + wa + '">واتساب</a>' +
+      '</div></div>';
+  }
+
+  function pvPriceRow(pr) {
+    return '<div class="package"><div><strong>' + esc(pr.title) + '</strong>' +
+      '<p class="muted" style="font-size:11px;margin:4px 0 0">' + (pr.unit || '') + '</p></div>' +
+      '<span>' + Number(pr.price || 0).toLocaleString('en-US') + ' ريال</span>' +
+      '<button class="table-action danger" onclick="window.pvDelPrice(' + pr.id + ')">حذف</button></div>';
+  }
+
+  window.renderProviderPanel = function () {
+    var metricsEl = document.getElementById('providerMetrics');
+    if (!metricsEl) return;
+    metricsEl.innerHTML = '<div class="empty" style="grid-column:1/-1">جارِ التحميل…</div>';
+
+    Promise.all([
+      api('/api/provider/metrics'),
+      api('/api/provider/requests'),
+      api('/api/provider/me'),
+      api('/api/provider/prices'),
+    ]).then(function (out) {
+      var m = out[0] || {};
+      var reqs = (out[1] || {}).requests || [];
+      var me = (out[2] || {}).provider || {};
+      var prices = (out[3] || {}).prices || [];
+
+      metricsEl.innerHTML = pvMetric('مشاهدات', m.views || 0) + pvMetric('طلبات', m.requests || 0) +
+        pvMetric('مؤكدة', m.confirmed || 0) + pvMetric('نسبة القبول', (m.ratio || 0) + '%');
+
+      var reqEl = document.getElementById('providerRequests');
+      if (reqEl) {
+        reqEl.innerHTML = reqs.length
+          ? reqs.map(function (r) { return pvRequestCard(r, prices); }).join('')
+          : '<div class="empty"><div class="big">📭</div>ما وصلتك طلبات بعد. أول ما يطلبك عميل بيظهر هنا.</div>';
+      }
+
+      var editEl = document.getElementById('providerEditor');
+      if (editEl) {
+        editEl.innerHTML =
+          '<div class="form-grid">' +
+            '<div class="field"><label>اسم الخدمة</label><input id="pvTitle" value="' + esc(me.title || '') + '"></div>' +
+            '<div class="field"><label>التصنيف</label><select id="pvCategory">' +
+              ['كوشة', 'تصوير', 'ضيافة', 'فرقة', 'تنسيق'].map(function (c) {
+                return '<option' + (me.category === c ? ' selected' : '') + '>' + c + '</option>';
+              }).join('') + '</select></div>' +
+            '<div class="field"><label>المدينة</label><input id="pvCity" value="' + esc(me.city || 'صنعاء') + '"></div>' +
+            '<div class="field"><label>المنطقة</label><input id="pvArea" value="' + esc(me.area || '') + '"></div>' +
+            '<div class="field"><label>الهاتف / واتساب</label><input id="pvPhone" value="' + esc(me.phone || '') + '"></div>' +
+            '<div class="field full"><label>الوصف</label><textarea id="pvDesc" rows="3">' + esc(me.description || '') + '</textarea></div>' +
+          '</div>' +
+          '<button class="primary full" onclick="window.pvSaveProfile()">حفظ بيانات الخدمة</button>' +
+          '<h3 style="margin:18px 0 8px">قائمة الأسعار</h3>' +
+          (prices.length ? prices.map(pvPriceRow).join('') : '<div class="empty">ما أضفت أسعار بعد</div>') +
+          '<div class="form-grid" style="margin-top:10px">' +
+            '<div class="field"><label>البند</label><input id="pvPriceTitle" placeholder="كوشة ملكية"></div>' +
+            '<div class="field"><label>السعر (ريال)</label><input id="pvPrice" type="number" inputmode="numeric" min="0"></div>' +
+            '<div class="field"><label>الوحدة</label><input id="pvPriceUnit" placeholder="ليلة / حفلة"></div>' +
+            '<div class="field" style="align-self:end"><button class="primary full" style="margin:0" onclick="window.pvAddPrice()">إضافة سعر</button></div>' +
+          '</div>' +
+          '<p class="muted" style="font-size:11px;margin-top:10px">حالة حسابك عند الإدارة: ' +
+            (me.status === 'published' ? 'منشور ومتاح للحجز ✅' : 'قيد الاعتماد ⏳') + '</p>';
+      }
+    }).catch(function (err) {
+      metricsEl.innerHTML = '<div class="empty" style="grid-column:1/-1">' + esc(err.message || 'ما قدرنا نحمّل اللوحة') + '</div>';
+    });
+  };
+
+  window.pvAct = function (id, action) {
+    api('/api/provider/requests/' + id, { method: 'PATCH', body: { action: action } }).then(function () {
+      toast(action === 'confirm' ? 'تم تأكيد الطلب ووصل الإشعار للعميل' : 'تم رفض الطلب');
+      window.renderProviderPanel();
+    }).catch(function (e) { toast(e.message || 'ما قدرنا نحدّث الطلب'); });
+  };
+
+  window.pvSaveProfile = function () {
+    var v = function (id) { var el = document.getElementById(id); return el ? el.value : ''; };
+    api('/api/provider/me', {
+      method: 'PATCH',
+      body: {
+        title: v('pvTitle'), category: v('pvCategory'), city: v('pvCity'),
+        area: v('pvArea'), phone: v('pvPhone'), description: v('pvDesc'),
+      },
+    }).then(function () { toast('اتحفظت بيانات خدمتك'); window.renderProviderPanel(); })
+      .catch(function (e) { toast(e.message || 'ما قدرنا نحفظ'); });
+  };
+
+  window.pvAddPrice = function () {
+    var v = function (id) { var el = document.getElementById(id); return el ? el.value : ''; };
+    if (!v('pvPriceTitle')) { toast('اكتب اسم البند أول'); return; }
+    api('/api/provider/prices', {
+      method: 'POST',
+      body: { title: v('pvPriceTitle'), price: Number(v('pvPrice')) || 0, unit: v('pvPriceUnit') || 'حفلة' },
+    }).then(function () { toast('انضاف السعر'); window.renderProviderPanel(); })
+      .catch(function (e) { toast(e.message || 'ما قدرنا نضيف السعر'); });
+  };
+
+  window.pvDelPrice = function (id) {
+    api('/api/provider/prices/' + id, { method: 'DELETE' }).then(function () {
+      toast('انحذف السعر');
+      window.renderProviderPanel();
+    }).catch(function (e) { toast(e.message || 'ما قدرنا نحذف'); });
+  };
+
+  // نربط اللوحة بمجرد فتح شاشة المزوّد (سكربت الصفحة يعرّف go بعد hunter هذا الملف).
+  var __pvTries = 0;
+  (function pvHook() {
+    if (typeof window.go === 'function' && !window.go.__pvHooked) {
+      var innerGo = window.go;
+      var wrapped = function (screen) {
+        var out = innerGo.apply(window, arguments);
+        if (String(screen) === 'provider') setTimeout(window.renderProviderPanel, 60);
+        return out;
+      };
+      wrapped.__pvHooked = true;
+      window.go = wrapped;
+      __pvTries = 0;
+    } else if (__pvTries < 40) {
+      __pvTries += 1;
+      setTimeout(pvHook, 250);
+    }
+  })();
+
 })();
