@@ -1254,6 +1254,7 @@
     var current = currentOwnerHall(list);
     activeOwnerHallId = current.id;
     writeLocal('eyh_active_owner', String(activeOwnerHallId));
+    ownerStylesOnce();
 
     var tabs = [
       ['bookings', 'الحجوزات'], ['calendar', 'التقويم'], ['metrics', 'الإحصائيات'],
@@ -1326,30 +1327,28 @@
     var rows = ownerBookingRows(hall.id);
     if (!rows.length) return '<div class="empty">ما فيه طلبات لهذه الصالة بعد.</div>';
 
-    var body = rows.map(function (b) {
+    var cards = rows.map(function (b) {
+      var dep = Number(b.depositAmount || 0);
+      var state = b.depositState || 'none';
+      var depLabels = { none: 'بدون عربون', due: 'مستحق', sent: 'أُرسل', paid: 'مستلم', refunded: 'مُرجّع' };
+      var actions = bookingActions(b, dep, state);
+      var statusCls = b.status === 'مؤكد' ? 'ok' : (b.status === 'مرفوض' || b.status === 'ملغى' ? 'no' : '');
+      return '<div class="booking-row"><div class="booking-info">' +
+        '<b>' + esc(b.name || '') + ' — ' + esc(b.slotLabel || 'يوم كامل') + '</b>' +
+        '<p dir="ltr" style="text-align:right">' + esc(b.date) + ' · ' + esc(b.phone || '') + ' · ' + esc(b.guests || '—') + ' شخص</p>' +
+        '<p>المبلغ ' + moneyNumber(b.price) + ' ريال' +
+        (dep > 0 ? ' · العربون ' + moneyNumber(dep) + ' (' + (depLabels[state] || state) + (b.depositRef ? ' · ' + esc(b.depositRef) : '') + ')' : '') + '</p>' +
+        '<span class="status ' + statusCls + '">' + esc(b.status) + '</span>' +
+        '</div><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">' + actions + '</div></div>';
+    }).join('');
+
+    var tableBody = rows.map(function (b) {
       var dep = Number(b.depositAmount || 0);
       var state = b.depositState || 'none';
       var depLabels = { none: 'بدون عربون', due: 'مستحق', sent: 'أُرسل', paid: 'مستلم', refunded: 'مُرجّع' };
       var depCell = dep > 0
         ? '<b>' + moneyNumber(dep) + '</b><div class="muted" style="font-size:10px">' + (depLabels[state] || state) + (b.depositRef ? ' · ' + esc(b.depositRef) : '') + '</div>'
         : '<span class="muted">—</span>';
-
-      var actions = '';
-      if (b.status === 'قيد المراجعة') {
-        var canConfirm = dep === 0 || state === 'paid';
-        actions += canConfirm
-          ? '<button class="table-action" onclick="setBookingStatus(' + b.id + ',\'مؤكد\')">تأكيد</button> '
-          : '<button class="table-action" disabled title="التأكيد يفتح بعد استلام العربون">تأكيد</button> ';
-        actions += '<button class="table-action danger" onclick="window.eyhRejectBooking(' + b.id + ')">رفض</button> ';
-      }
-      if (dep > 0 && (state === 'due' || state === 'sent')) {
-        actions += '<button class="table-action" onclick="window.eyhDepositMark(' + b.id + ',\'paid\')">استلمت العربون</button> ';
-      }
-      if (dep > 0 && (state === 'sent' || state === 'paid')) {
-        actions += '<button class="table-action danger" onclick="window.eyhDepositMark(' + b.id + ',\'refunded\')">رجّعت العربون</button> ';
-      }
-      actions += '<button class="table-action" onclick="window.eyhMessageCustomer(' + b.id + ')">راسل واتساب</button>';
-
       var statusCls = b.status === 'مؤكد' ? 'ok' : (b.status === 'مرفوض' || b.status === 'ملغى' ? 'no' : '');
       return '<tr>' +
         '<td dir="ltr">' + esc(b.date) + '</td>' +
@@ -1360,15 +1359,46 @@
         '<td>' + moneyNumber(b.price) + '</td>' +
         '<td>' + depCell + '</td>' +
         '<td><span class="status ' + statusCls + '">' + esc(b.status) + '</span></td>' +
-        '<td style="white-space:nowrap">' + actions + '</td>' +
+        '<td style="white-space:nowrap">' + bookingActions(b, dep, state) + '</td>' +
         '</tr>';
     }).join('');
 
     return '<div class="section-card"><h3>حجوزات ' + esc(hall.name) + '</h3>' +
-      '<div class="table-wrap"><table><thead><tr>' +
+      '<div class="eyh-book-cards">' + cards + '</div>' +
+      '<div class="table-wrap eyh-book-table"><table><thead><tr>' +
       '<th>التاريخ</th><th>الفترة</th><th>العميل</th><th>الجوال</th><th>الحضور</th><th>المبلغ</th><th>العربون</th><th>الحالة</th><th>إجراءات</th>' +
-      '</tr></thead><tbody>' + body + '</tbody></table></div>' +
+      '</tr></thead><tbody>' + tableBody + '</tbody></table></div>' +
       '<p class="muted" style="font-size:10px;line-height:1.8;margin-top:8px">«استلمت العربون» يفتح زر التأكيد، و«راسل واتساب» يفتح واتساب برسالة جاهزة حسب حالة الطلب.</p></div>';
+  }
+
+  /** أزرار كل حجز — مستخدمة في البطاقات (الجوال) وفي الجدول (الشاشات الكبيرة). */
+  function bookingActions(b, dep, state) {
+    var out = '';
+    if (b.status === 'قيد المراجعة') {
+      var canConfirm = dep === 0 || state === 'paid';
+      out += canConfirm
+        ? '<button class="mini-btn" onclick="setBookingStatus(' + b.id + ',\'مؤكد\')">تأكيد الحجز</button>'
+        : '<button class="mini-btn" disabled title="التأكيد يفتح بعد استلام العربون">تأكيد الحجز</button>';
+      out += '<button class="mini-btn" onclick="window.eyhRejectBooking(' + b.id + ')">رفض</button>';
+    }
+    if (dep > 0 && (state === 'due' || state === 'sent')) {
+      out += '<button class="mini-btn" onclick="window.eyhDepositMark(' + b.id + ',\'paid\')">استلمت العربون</button>';
+    }
+    if (dep > 0 && (state === 'sent' || state === 'paid')) {
+      out += '<button class="mini-btn" onclick="window.eyhDepositMark(' + b.id + ',\'refunded\')">رجّعت العربون</button>';
+    }
+    out += '<button class="mini-btn" onclick="window.eyhMessageCustomer(' + b.id + ')">راسل واتساب</button>';
+    return out;
+  }
+
+  /** تنسيق البطاقات/الجدول مرة واحدة: الجوال بطاقات، الشاشة الكبيرة جدول. */
+  function ownerStylesOnce() {
+    if (document.getElementById('eyhOwnerStyles')) return;
+    var st = document.createElement('style');
+    st.id = 'eyhOwnerStyles';
+    st.textContent = '#ownerPanel .eyh-book-table{display:none}' +
+      '@media (min-width:760px){#ownerPanel .eyh-book-table{display:block}#ownerPanel .eyh-book-cards{display:none}}';
+    document.head.appendChild(st);
   }
 
   window.eyhRejectBooking = function (id) {
@@ -1531,31 +1561,34 @@
           var state = r.deposit_state || 'none';
           var labels = { none: 'بدون رسوم', due: 'مستحقة', sent: 'أُرسلت', paid: 'مستلمة', refunded: 'مُرجّعة' };
           var actions = '';
-          if (r.status === 'قيد المراجعة' || r.status === 'requested') {
+          if (r.status === 'requested') {
             actions += (dep === 0 || state === 'paid')
-              ? '<button class="table-action" onclick="window.eyhServiceStatus(' + r.id + ',\'confirmed\')">تأكيد</button> '
-              : '<button class="table-action" disabled title="التأكيد بعد استلام الرسوم">تأكيد</button> ';
-            actions += '<button class="table-action danger" onclick="window.eyhServiceStatus(' + r.id + ',\'rejected\')">رفض</button> ';
+              ? '<button class="mini-btn" onclick="window.eyhServiceStatus(' + r.id + ',\'confirmed\')">تأكيد</button>'
+              : '<button class="mini-btn" disabled title="التأكيد بعد استلام الرسوم">تأكيد</button>';
+            actions += '<button class="mini-btn" onclick="window.eyhServiceStatus(' + r.id + ',\'rejected\')">رفض</button>';
           }
           if (dep > 0 && (state === 'due' || state === 'sent')) {
-            actions += '<button class="table-action" onclick="window.eyhServiceDeposit(' + r.id + ',\'paid\')">استلمت الرسوم</button> ';
+            actions += '<button class="mini-btn" onclick="window.eyhServiceDeposit(' + r.id + ',\'paid\')">استلمت الرسوم</button>';
           }
           if (dep > 0 && (state === 'sent' || state === 'paid')) {
-            actions += '<button class="table-action danger" onclick="window.eyhServiceDeposit(' + r.id + ',\'refunded\')">رجّعت الرسوم</button> ';
+            actions += '<button class="mini-btn" onclick="window.eyhServiceDeposit(' + r.id + ',\'refunded\')">رجّعت الرسوم</button>';
           }
           var wa = String(r.customer_phone || '').replace(/\D/g, '');
           if (wa) {
+            var intl = wa.indexOf('967') === 0 ? wa : '967' + wa.replace(/^0/, '');
             var msg = 'السلام عليكم ' + (r.customer_name || '') + '، بخصوص طلبك على ' + (r.service_title || 'خدمتنا') + ' يوم ' + r.date + ' (' + (r.slot_label || '') + '): بنراجعه ونرد عليك بالخبر الأكيد في أقرب وقت.';
-            actions += '<button class="table-action" onclick="window.open(\'https://wa.me/967' + wa.replace(/^967/, '') + '?text=' + encodeURIComponent(msg) + '\',\'_blank\',\'noopener\')">راسل واتساب</button>';
+            actions += '<button class="mini-btn" onclick="window.open(\'https://wa.me/' + intl + '?text=' + encodeURIComponent(msg) + '\',\'_blank\',\'noopener\')">راسل واتساب</button>';
           }
-          return '<tr><td dir="ltr">' + esc(r.date) + '</td><td>' + esc(r.slot_label || '') + '</td>' +
-            '<td>' + esc(r.customer_name || '') + '</td><td dir="ltr">' + esc(r.customer_phone || '') + '</td>' +
-            '<td>' + esc(r.service_title || '') + '</td><td>' + moneyNumber(dep) + '<div class="muted" style="font-size:10px">' + (labels[state] || state) + '</div></td>' +
-            '<td>' + esc(r.status) + '</td><td style="white-space:nowrap">' + actions + '</td></tr>';
+          var st = { requested: 'قيد المراجعة', confirmed: 'مؤكد', rejected: 'مرفوض', cancelled: 'ملغى' }[r.status] || r.status;
+          return '<div class="booking-row"><div class="booking-info">' +
+            '<b>' + esc(r.service_title || '') + ' — ' + esc(r.customer_name || '') + '</b>' +
+            '<p dir="ltr" style="text-align:right">' + esc(r.date) + ' · ' + esc(r.slot_label || '') + ' · ' + esc(r.customer_phone || '') + '</p>' +
+            (dep > 0 ? '<p>رسوم الحجز ' + moneyNumber(dep) + ' ريال (' + (labels[state] || state) + ')</p>' : '') +
+            '<span class="status ' + (r.status === 'confirmed' ? 'ok' : (r.status === 'rejected' || r.status === 'cancelled' ? 'no' : '')) + '">' + esc(st) + '</span>' +
+            '</div><div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end">' + actions + '</div></div>';
         }).join('');
-        box.innerHTML = '<div class="section-card"><h3>طلبات الخدمات ورسوم الحجز</h3><div class="table-wrap"><table><thead><tr>' +
-          '<th>التاريخ</th><th>الفترة</th><th>العميل</th><th>الجوال</th><th>الخدمة</th><th>رسوم الحجز</th><th>الحالة</th><th>إجراءات</th>' +
-          '</tr></thead><tbody>' + body + '</tbody></table></div></div>';
+        box.innerHTML = '<div class="section-card"><h3>طلبات الخدمات ورسوم الحجز</h3>' + body +
+          '<p class="muted" style="font-size:10px;line-height:1.8;margin-top:8px">نفس نموذج الصالة: رسوم الحجز تُحوّل على جيب أو ONE Cash، وتأكيد الطلب يفتح بعد تسجيل «استلمت الرسوم».</p></div>';
       })
       .catch(function (err) {
         var box = document.getElementById('ownerServicesBox');
