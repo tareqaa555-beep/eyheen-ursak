@@ -157,10 +157,10 @@
     ctx.textAlign = 'right';
     ctx.fillStyle = C.white;
     ctx.font = '700 33px ' + F_HEAD;
-    ctx.fillText('ايحين عرسك؟', lx - 18, 66);
+    ctx.fillText('مناسباتك', lx - 18, 66);
     ctx.font = '400 14px ' + F_BODY;
     ctx.fillStyle = 'rgba(255,255,255,.82)';
-    ctx.fillText('صالات الأعراس والمناسبات — صنعاء', lx - 18, 92);
+    ctx.fillText('قاعات ومناسبات — صنعاء', lx - 18, 92);
     ctx.fillText(SITE.replace('https://', ''), lx - 18, 113);
 
     /* شارة العنوان على يسار الشريط */
@@ -204,6 +204,7 @@
     var rows = [
       ['العميل', booking.name || '—'],
       ['الجوال', booking.phone || '—'],
+      ['نوع المناسبة', booking.occasion || booking.type || 'عرس'],
       ['الصالة', (booking.venue || '—') + (booking.area ? ' — ' + booking.area : '')],
       ['التاريخ', booking.date || '—'],
       ['الفترة', slotOf(booking)],
@@ -214,7 +215,7 @@
     ];
 
     var top = cardY + 62;
-    var rowH = 41;
+    var rowH = 37;
     for (var r = 0; r < rows.length; r += 1) {
       var y = top + r * rowH;
       ctx.strokeStyle = 'rgba(122,50,71,.09)';
@@ -229,7 +230,7 @@
       ctx.fillText(rows[r][0], cardX + cardW - 26, y + 12);
 
       ctx.textAlign = 'left';
-      ctx.fillStyle = r === 7 ? C.rose : C.ink;
+      ctx.fillStyle = r === (rows.length - 2) ? C.rose : C.ink;
       ctx.font = '700 17px ' + F_BODY;
       var value = String(rows[r][1]);
       while (ctx.measureText(value).width > cardW - 200 && value.length > 4) {

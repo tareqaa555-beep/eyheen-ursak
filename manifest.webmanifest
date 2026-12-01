@@ -1,14 +1,14 @@
 {
-  "name": "ايحين عرسك؟",
-  "short_name": "ايحين عرسك",
-  "description": "منصة حجز صالات الأعراس وخدمات المناسبات",
+  "name": "مناسباتك",
+  "short_name": "مناسباتك",
+  "description": "قاعات وأماكن مناسبات وخدماتها في مكان واحد — عرس، خطوبة، تخرج، عيد ميلاد، مؤتمر، معرض",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#fff9f5",
-  "theme_color": "#963c58",
+  "background_color": "#f8f0eb",
+  "theme_color": "#f8f0eb",
   "icons": [
     {
       "src": "assets/icon-192.png",

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#fff9f5">
+<meta name="theme-color" content="#f8f0eb">
 <meta name="robots" content="noindex,nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' https://eyheen-ursak-backend.onrender.com; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://eyheen-ursak-backend.onrender.com; base-uri 'self'; form-action 'self'">
-<title>دخول الشركاء — ايحين عرسك؟</title>
+<title>دخول الشركاء — مناسباتك</title>
 <link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png">
 <link rel="apple-touch-icon" href="../assets/icon-192.png">
 <style>
@@ -53,12 +53,13 @@ body{min-height:100vh;background:linear-gradient(180deg,#fcf7f3 0%,#f6eee9 100%)
 .no-panel p{font-size:12.5px;color:var(--muted);margin:0 0 16px;line-height:1.95}
 .muted{color:var(--muted)}
 a.plain{display:block;text-align:center;text-decoration:none}
+b.eyh-wordmark{font-family:'Amiri',serif;font-weight:700;color:#7a3247;letter-spacing:.2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <main class="wrap">
-  <div class="brand"><img src="../assets/icon-192.png" alt="ايحين عرسك؟"><div><b>ايحين عرسك؟</b><small>دخول الشركاء</small></div></div>
+  <div class="brand"><img src="../assets/icon-192.png" alt="مناسباتك"><div><b class="eyh-wordmark">مناسباتك</b><small>دخول الشركاء · كل مناسبتك في مكان واحد</small></div></div>
 
   <div class="head">
     <h1>دخول لوحة الشركاء</h1>
@@ -136,7 +137,7 @@ a.plain{display:block;text-align:center;text-decoration:none}
     $('loginCard').innerHTML =
       '<div class="no-panel"><div class="ring">♡</div>' +
       '<h2>حسابك حساب عميل</h2>' +
-      '<p>أهلاً ' + esc(user.name || '') + ' — حسابك ما له لوحة شركاء، وكل حجوزاتك وطلباتك في تطبيق ايحين عرسك؟.<br>' +
+      '<p>أهلاً ' + esc(user.name || '') + ' — حسابك ما له لوحة شركاء، وكل حجوزاتك وطلباتك في تطبيق مناسباتك.<br>' +
       'لو عندك صالة أو نشاط وتحتاج لوحة، قدّم طلب انضمام من الأسفل.</p>' +
       '<a class="btn plain" href="../">افتح تطبيق العملاء</a></div>';
   }

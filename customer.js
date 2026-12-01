@@ -33,7 +33,7 @@
     });
   }
   function money(n) { return Number(n || 0).toLocaleString('en-US'); }
-  function toast(msg) { if (typeof window.showToast === 'function') window.showToast(msg); else console.log('[ايحين عرسك]', msg); }
+  function toast(msg) { if (typeof window.showToast === 'function') window.showToast(msg); else console.log('[مناسباتك]', msg); }
   function sheet(title, html) { if (typeof window.openModal === 'function') window.openModal(title, html); }
   function closeSheet() { if (typeof window.closeModal === 'function') window.closeModal(); }
   function go(id) { if (typeof window.go === 'function') window.go(id); }

@@ -1,4 +1,4 @@
-ايحين عرسك؟ — نسخة متصلة (واجهة + خادم)
+مناسباتك — نسخة متصلة (واجهة + خادم)
 
 الواجهة على GitHub Pages، والخادم على Render:
 https://eyheen-ursak-backend.onrender.com

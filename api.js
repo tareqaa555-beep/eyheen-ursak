@@ -1,5 +1,5 @@
 /* ==========================================================================
-   api.js — ربط واجهة «ايحين عرسك؟» بالخادم الحقيقي
+   api.js — ربط واجهة «مناسباتك» بالخادم الحقيقي
    --------------------------------------------------------------------------
    التصميم والشاشات والأسماء كما هي؛ هذا الملف يحلّ مكان طبقة التخزين فقط:
 
@@ -45,7 +45,7 @@
   }
   function toast(msg) {
     if (typeof window.showToast === 'function') window.showToast(msg);
-    else console.log('[ايحين عرسك]', msg);
+    else console.log('[مناسباتك]', msg);
   }
   function sheet(title, html) {
     if (typeof window.openModal === 'function') window.openModal(title, html);
@@ -129,6 +129,17 @@
 
   /* ─────────────────────────── تحويل الأشكال ─────────────────────────── */
 
+  /* أنواع المناسبات الستة — نفس قيم الخادم حرفياً. */
+  var OCCASIONS = ['عرس', 'خطوبة', 'تخرج', 'عيد ميلاد', 'مؤتمر', 'معرض'];
+  window.EYH_OCCASIONS = OCCASIONS;
+  function occasionOptions(selected) {
+    var cur = selected || 'عرس';
+    return OCCASIONS.map(function (o) {
+      return '<option value="' + o + '"' + (o === cur ? ' selected' : '') + '>' + o + '</option>';
+    }).join('');
+  }
+  window.eyhOccasionOptions = occasionOptions;
+
   function hallFromApi(h) {
     var services = Array.isArray(h.services) ? h.services : [];
     return {
@@ -139,8 +150,9 @@
       capacity: Number(h.capacity) || 0,
       price: Number(h.price_from) || 0,
       rating: Number(h.rating) || 0,
-      tag: h.tag || 'صالة مناسبات',
-      type: h.type || 'أعراس',
+      tag: h.tag || 'مكان مناسبات',
+      type: h.type || 'مناسبات',
+      occasion: h.occasion || 'عرس',
       image: h.cover_url || '',
       gallery: Array.isArray(h.gallery) ? h.gallery : [],
       deposit: Number(h.deposit_amount) || 0,
@@ -169,7 +181,8 @@
       slotLabel: b.slot_label || 'يوم كامل',
       guests: b.guests == null ? '' : b.guests,
       pack: b.pack || 'الأساسية',
-      type: b.event_type || 'حفل زفاف',
+      type: b.event_type || 'عرس',
+      occasion: b.occasion || b.event_type || 'عرس',
       notes: b.note || '',
       price: Number(b.price) || 0,
       status: AR_STATUS[b.status] || b.status,
@@ -319,7 +332,7 @@
         if (active.id === 'owner' && typeof renderOwner === 'function') renderOwner();
         if (active.id === 'admin' && typeof renderAdmin === 'function') renderAdmin();
       }
-    } catch (e) { console.warn('[ايحين عرسك] فشل إعادة الرسم:', e); }
+    } catch (e) { console.warn('[مناسباتك] فشل إعادة الرسم:', e); }
   }
 
   function refresh() {
@@ -445,7 +458,7 @@
       nameEl.textContent = user.name;
       phoneEl.textContent = user.phone;
     } else {
-      nameEl.textContent = 'ضيف ايحين عرسك';
+      nameEl.textContent = 'ضيف مناسباتك';
       phoneEl.textContent = online ? 'سجّل دخولك عشان تتابع حجوزاتك' : 'سجّل بياناتك لتسهيل متابعة حجوزاتك';
     }
 
@@ -574,7 +587,8 @@
         slot: val('bookSlot') || 'full',
         guests: Number(val('bookGuests')) || null,
         pack: val('bookPackage') || 'الأساسية',
-        event_type: val('bookType') || 'حفل زفاف',
+        occasion: val('bookType') || 'عرس',
+        event_type: val('bookType') || 'عرس',
         note: val('bookNotes'),
         price: Number(selectedHall.price) || 0
       }
@@ -766,6 +780,7 @@
       '<div class="field"><label>السعة</label><input id="ohCapacity" type="number" value="' + Number(h.capacity) + '"></div>' +
       '<div class="field"><label>السعر يبدأ من</label><input id="ohPrice" type="number" value="' + Number(h.price) + '"></div>' +
       '<div class="field"><label>العربون (ريال)</label><input id="ohDeposit" type="number" min="0" value="' + Number(h.deposit || 0) + '"></div>' +
+      '<div class="field"><label>نوع المناسبة الأساسي</label><select id="ohOccasion">' + window.eyhOccasionOptions(h.occasion) + '</select></div>' +
       '<p class="muted" style="font-size:10px;line-height:1.8;margin:-4px 0 4px">العربون يُدفع يدوياً على جيب أو ONE Cash على رقم الصالة، وما ينأكد أي حجز قبل ما تسجّل استلامه. اكتب 0 إذا صالتك ما تطلب عربون.</p>' +
       '<div class="field full"><label>الخدمات (افصل بفاصلة)</label><input id="ohServices" value="' + esc((h.features || []).join('، ')) + '"></div>' +
       '<div class="field full"><label>نبذة</label><textarea id="ohDesc" rows="3">' + esc(h.desc || '') + '</textarea></div>' +
@@ -790,6 +805,7 @@
         price_from: Number(val('ohPrice')) || h.price,
         deposit_amount: val('ohDeposit') === '' ? Number(h.deposit || 0) : Math.max(0, Number(val('ohDeposit')) || 0),
         description: val('ohDesc'),
+        occasion: val('ohOccasion') || h.occasion || 'عرس',
         services: val('ohServices').split(/[،,]/).map(function (x) { return x.trim(); }).filter(Boolean)
       }
     }).then(function (data) {
@@ -1343,6 +1359,7 @@
       return '<div class="booking-row"><div class="booking-info">' +
         '<b>' + esc(b.name || '') + ' — ' + esc(b.slotLabel || 'يوم كامل') + '</b>' +
         '<p dir="ltr" style="text-align:right">' + esc(b.date) + ' · ' + esc(b.phone || '') + ' · ' + esc(b.guests || '—') + ' شخص</p>' +
+        '<p>نوع المناسبة: <b>' + esc(b.occasion || b.type || 'عرس') + '</b></p>' +
         '<p>المبلغ ' + moneyNumber(b.price) + ' ريال' +
         (dep > 0 ? ' · العربون ' + moneyNumber(dep) + ' (' + (depLabels[state] || state) + (b.depositRef ? ' · ' + esc(b.depositRef) : '') + ')' : '') + '</p>' +
         '<span class="status ' + statusCls + '">' + esc(b.status) + '</span>' +
@@ -1360,6 +1377,7 @@
       return '<tr>' +
         '<td dir="ltr">' + esc(b.date) + '</td>' +
         '<td>' + esc(b.slotLabel || 'يوم كامل') + '</td>' +
+        '<td>' + esc(b.occasion || b.type || 'عرس') + '</td>' +
         '<td>' + esc(b.name || '') + '</td>' +
         '<td dir="ltr">' + esc(b.phone || '') + '</td>' +
         '<td>' + esc(b.guests || '—') + '</td>' +
@@ -1373,7 +1391,7 @@
     return '<div class="section-card"><h3>حجوزات ' + esc(hall.name) + '</h3>' +
       '<div class="eyh-book-cards">' + cards + '</div>' +
       '<div class="table-wrap eyh-book-table"><table><thead><tr>' +
-      '<th>التاريخ</th><th>الفترة</th><th>العميل</th><th>الجوال</th><th>الحضور</th><th>المبلغ</th><th>العربون</th><th>الحالة</th><th>إجراءات</th>' +
+      '<th>التاريخ</th><th>الفترة</th><th>المناسبة</th><th>العميل</th><th>الجوال</th><th>الحضور</th><th>المبلغ</th><th>العربون</th><th>الحالة</th><th>إجراءات</th>' +
       '</tr></thead><tbody>' + tableBody + '</tbody></table></div>' +
       '<p class="muted" style="font-size:10px;line-height:1.8;margin-top:8px">«استلمت العربون» يفتح زر التأكيد، و«راسل واتساب» يفتح واتساب برسالة جاهزة حسب حالة الطلب.</p></div>';
   }
@@ -1627,6 +1645,7 @@
       '<div class="field"><label>السعة</label><input id="ohCapacity" type="number" value="' + Number(h.capacity) + '"></div>' +
       '<div class="field"><label>السعر يبدأ من (ريال)</label><input id="ohPrice" type="number" value="' + Number(h.price) + '"></div>' +
       '<div class="field"><label>العربون (ريال)</label><input id="ohDeposit" type="number" min="0" value="' + Number(h.deposit || 0) + '"></div>' +
+      '<div class="field"><label>نوع المناسبة الأساسي</label><select id="ohOccasion">' + window.eyhOccasionOptions(h.occasion) + '</select></div>' +
       '<p class="muted" style="font-size:10px;line-height:1.8;grid-column:1/-1;margin:-4px 0 4px">العربون يُحوّل يدوياً على جيب أو ONE Cash على رقم الصالة، وما ينأكد أي حجز قبل ما تسجّل استلامه. اكتب 0 إذا ما تطلب عربون.</p>' +
       '<div class="field full"><label>الخدمات (افصل بفاصلة)</label><input id="ohServices" value="' + esc((h.features || []).join('، ')) + '"></div>' +
       '<div class="field full"><label>نبذة</label><textarea id="ohDesc" rows="3">' + esc(h.desc || '') + '</textarea></div>' +

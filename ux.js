@@ -68,7 +68,7 @@
   var ONB_SLIDES = [
     {
       title: 'شوف الصالات وأسعارها',
-      text: 'كل صالات الأعراس في صنعاء بمكان واحد: السعر والسعة والحي، وتقدر تقارن بينها بسرعة.',
+      text: 'كل قاعات وأماكن المناسبات في صنعاء بمكان واحد: السعر والسعة والحي، وتقدر تقارن بينها بسرعة.',
       img: 'assets/img/photo-1519167758481-83f550bb49b3.webp'
     },
     {
@@ -78,7 +78,7 @@
     },
     {
       title: 'ثبّت حجزك بعربون بسيط',
-      text: 'عربون بسيط يثبّت الموعد باسمك، والباقي يوم الفرح. وتتابع كل طلباتك من «طلباتي».',
+      text: 'عربون بسيط يثبّت الموعد باسمك، والباقي يوم المناسبة. وتتابع كل طلباتك من «طلباتي».',
       img: 'assets/img/photo-1511795409834-ef04bbd61622.webp'
     }
   ];
@@ -101,7 +101,7 @@
     }).join('');
 
     return '<div class="eyh-onb-top">' +
-        '<span class="eyh-onb-brand">ايحين عرسك؟</span>' +
+        '<span class="eyh-onb-brand">مناسباتك</span>' +
         '<button class="eyh-onb-x" data-onb="close" aria-label="إغلاق التعريف">✕</button>' +
       '</div>' +
       '<div class="eyh-onb-view"><div class="eyh-onb-track" id="eyhOnbTrack">' + slides + '</div></div>' +
@@ -335,7 +335,12 @@
     { key: 'c400', label: '٤٠٠+', title: '٤٠٠ شخص وأكثر', test: function (h) { return Number(h.capacity) >= 400; } }
   ];
 
-  var filters = { price: '', cap: '', area: '' };
+  /* أنواع المناسبات الستة — نفس قيم الخادم حرفياً. */
+  var OCCASION_CHIPS = ['عرس', 'خطوبة', 'تخرج', 'عيد ميلاد', 'مؤتمر', 'معرض'].map(function (o) {
+    return { key: o, label: o };
+  });
+
+  var filters = { price: '', cap: '', area: '', occ: '' };
   var facet = { list: null, at: 0, loading: false };
   var chipsEl = null;
   var chipRendering = false;
@@ -379,6 +384,7 @@
       var cc = CAP_CHIPS.filter(function (c) { return c.key === filters.cap; })[0];
       if (cc && !cc.test(h)) return false;
     }
+    if (skipGroup !== 'occ' && filters.occ && String(h.occasion || 'عرس') !== filters.occ) return false;
     return true;
   }
 
@@ -402,6 +408,8 @@
         if (stocks) {
           var chip = stocks.filter(function (c) { return c.key === chipKey; })[0];
           if (chip && !chip.test(h)) continue;
+        } else if (group === 'occ') {
+          if (String(h.occasion || 'عرس') !== chipKey) continue;
         } else if (String(h.area || '') !== chipKey) continue;
       }
       if (keep) n += 1;
@@ -422,6 +430,9 @@
 
   function chipsMarkup() {
     var areas = areaOptions();
+    var occRow = OCCASION_CHIPS.map(function (c) {
+      return chipHtml('occ', c, filters.occ === c.key, countFor('occ', c.key));
+    }).join('');
     var priceRow = PRICE_CHIPS.map(function (c) {
       return chipHtml('price', c, filters.price === c.key, countFor('price', c.key));
     }).join('');
@@ -431,13 +442,14 @@
     var areaRow = areas.map(function (a) {
       return chipHtml('area', { key: a, label: a }, filters.area === a, countFor('area', a));
     }).join('');
-    var any = filters.price || filters.cap || filters.area;
+    var any = filters.price || filters.cap || filters.area || filters.occ;
     var total = resultTotal();
 
     return '<div class="eyh-fhead">' +
         '<span class="eyh-fcount">' + (total === 1 ? 'صالة واحدة' : num(total) + ' صالة') + '</span>' +
         (any ? '<button class="eyh-clear" data-clear="1">مسح</button>' : '<span class="eyh-fhint">اضغط شريحة للتصفية</span>') +
       '</div>' +
+      '<div class="eyh-frow"><span class="eyh-flabel">نوع المناسبة</span><div class="eyh-track">' + occRow + '</div></div>' +
       '<div class="eyh-frow"><span class="eyh-flabel">السعر</span><div class="eyh-track">' + priceRow + '</div></div>' +
       '<div class="eyh-frow"><span class="eyh-flabel">السعة</span><div class="eyh-track">' + capRow + '</div></div>' +
       '<div class="eyh-frow"><span class="eyh-flabel">الحي</span><div class="eyh-track">' + areaRow + '</div></div>';
@@ -461,7 +473,7 @@
   }
 
   function clearChips() {
-    filters = { price: '', cap: '', area: '' };
+    filters = { price: '', cap: '', area: '', occ: '' };
     paintChips();
     rerenderExplore();
   }
@@ -490,13 +502,13 @@
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('http ' + r.status)); })
       .then(function (data) {
         var list = (data.halls || []).map(function (h) {
-          return { id: h.id, name: h.name, area: h.area, price: Number(h.price_from) || 0, capacity: Number(h.capacity) || 0, visible: h.visible !== false };
+          return { id: h.id, name: h.name, area: h.area, occasion: h.occasion || 'عرس', price: Number(h.price_from) || 0, capacity: Number(h.capacity) || 0, visible: h.visible !== false };
         });
         facet.list = list;
         facet.at = Date.now();
         facet.loading = false;
         paintChips();
-        if (filters.price || filters.cap || filters.area) rerenderExplore();
+        if (filters.price || filters.cap || filters.area || filters.occ) rerenderExplore();
       })
       .catch(function () { facet.loading = false; });
   }
@@ -551,6 +563,7 @@
         id: b.id,
         name: b.venue || h.name || 'صالة',
         area: b.area || h.area || '',
+        occasion: b.occasion || b.type || 'عرس',
         date: b.date || '',
         slot: b.slot || 'full',
         status: b.status || 'قيد المراجعة',
@@ -650,7 +663,7 @@
         '<span class="eyh-req-body">' +
           '<span class="eyh-req-title"><b>' + esc(item.name) + '</b>' +
             '<span class="eyh-req-kind">' + (item.kind === 'hall' ? 'صالة' : 'خدمة') + '</span></span>' +
-          '<span class="eyh-req-meta"><span>' + esc(item.date || '—') + '</span><span>' + esc(slotLabel(item.slot)) + '</span></span>' +
+          '<span class="eyh-req-meta"><span>' + esc(item.occasion || 'عرس') + '</span><span>' + esc(item.date || '—') + '</span><span>' + esc(slotLabel(item.slot)) + '</span></span>' +
           '<span class="eyh-req-dep' + depClass + '">' + esc(dep) + (item.depositAmount ? ' · ' + money(item.depositAmount) : '') + '</span>' +
         '</span>' +
         '<span class="eyh-req-go">›</span>' +
@@ -840,7 +853,7 @@
     } else if (arr.length) {
       host.innerHTML = '';
     } else {
-      var narrow = Boolean(q || areaSel || filters.price || filters.cap || filters.area);
+      var narrow = Boolean(q || areaSel || filters.price || filters.cap || filters.area || filters.occ);
       host.innerHTML = narrow
         ? '<div class="empty" style="grid-column:1/-1"><div class="big">⌕</div>' +
           'ما فيه صالة تناسب هذه التصفية.<br><button class="primary" style="margin-top:14px" data-clear-empty="1">مسح الفلاتر</button></div>'
@@ -1128,4 +1141,73 @@
 
   /* سحب للتحديث في صفحة الطلبات */
   window.eyhRequestsRefresh = function () { loadSvcRequests(true); paintRequests(); };
+})();
+
+/* ==========================================================================
+   5) أنواع المناسبة في صفحة القاعة — شرائح صغيرة تقول أي مناسبات تستقبل
+      القاعة. كل قاعة تدعم الستة، والنوع الأساسي المسجّل لها يظهر مميّزاً.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var OCC = ['عرس', 'خطوبة', 'تخرج', 'عيد ميلاد', 'مؤتمر', 'معرض'];
+
+  function esc(t) {
+    return String(t === undefined || t === null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function hallOfPage() {
+    var box = document.getElementById('detailContent');
+    if (!box) return null;
+    var title = box.querySelector('.detail-info h1');
+    var name = title ? String(title.textContent || '').trim() : '';
+    var list = [];
+    try { list = typeof halls !== 'undefined' && Array.isArray(halls) ? halls : []; } catch (e) { list = []; }
+    for (var i = 0; i < list.length; i += 1) {
+      if (String(list[i].name || '').trim() === name) return list[i];
+    }
+    try { return typeof selectedHall !== 'undefined' && selectedHall ? selectedHall : null; } catch (e) { return null; }
+  }
+
+  function rowHtml(hall) {
+    var primary = (hall && hall.occasion) || 'عرس';
+    return '<div class="eyh-occ-row" role="list" aria-label="أنواع المناسبات المدعومة">' +
+      '<span style="font-size:11px;color:#806b70;font-weight:800;align-self:center">المناسبات المدعومة:</span>' +
+      OCC.map(function (o) {
+        return '<span class="eyh-occ-chip' + (o === primary ? ' on' : '') + '" role="listitem">' + esc(o) + '</span>';
+      }).join('') +
+      '</div>';
+  }
+
+  var queued = false;
+  function paint() {
+    queued = false;
+    var box = document.getElementById('detailContent');
+    if (!box) return;
+    var info = box.querySelector('.detail-info');
+    if (!info || info.querySelector('.eyh-occ-row')) return;
+    var anchor = info.querySelector('.stats');
+    if (anchor) anchor.insertAdjacentHTML('beforebegin', rowHtml(hallOfPage()));
+    else info.insertAdjacentHTML('beforeend', rowHtml(hallOfPage()));
+  }
+  function schedule() {
+    if (queued) return;
+    queued = true;
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(paint);
+    else setTimeout(paint, 16);
+  }
+
+  function start() {
+    var box = document.getElementById('detailContent');
+    if (!box) return;
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(schedule).observe(box, { childList: true, subtree: true });
+    }
+    schedule();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();
