@@ -1218,7 +1218,7 @@
   window.openDetail = function (id) {
     if (typeof legacyOpenDetail === 'function') legacyOpenDetail.apply(window, arguments);
     loadHallPackages(id).then(function (pkgs) {
-      var screen = document.getElementById('detail');
+      var screen = document.getElementById('detailContent');
       if (!screen) return;
       var old = document.getElementById('eyhDetailPackages');
       if (old) old.remove();
