@@ -299,6 +299,20 @@
     paintBar();
     paintUpcoming();
     mountReqBox();
+    var form = document.getElementById('bookingForm');
+    if (form && form.classList.contains('active')) prefillBookType();
+  }
+
+  /* من اختار مناسبة في الرئيسية يبدأ نموذج الحجز على نفس المناسبة. */
+  function prefillBookType() {
+    var sel = document.getElementById('bookType');
+    var form = document.getElementById('bookingForm');
+    if (!sel || !form) return;
+    if (current && sel.value !== current) {
+      sel.value = current;
+      try { sel.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { /* لا شي */ }
+    }
+    mountReqBox();
   }
 
   function boot() {
@@ -314,7 +328,7 @@
       if (e.target && e.target.id === 'bookType') mountReqBox();
     });
     document.addEventListener('click', function (e) {
-      if (e.target.closest('[onclick*="startBooking"]')) setTimeout(mountReqBox, 60);
+      if (e.target.closest('[onclick*="startBooking"]')) setTimeout(prefillBookType, 60);
     }, true);
     var detail = document.getElementById('detailContent');
     if (detail) {
