@@ -478,6 +478,13 @@
     rerenderExplore();
   }
 
+  /* سياق المناسبة من الرئيسية يقود تصفية الاستكشاف — والمسح يرجّع الكل. */
+  window.eyhSetOccFilter = function (occ) {
+    filters.occ = occ || '';
+    if (chipsEl) paintChips();
+    rerenderExplore();
+  };
+
   function mountChips() {
     if (document.getElementById('eyhChips')) { chipsEl = document.getElementById('eyhChips'); return; }
     var explore = document.getElementById('explore');
@@ -564,6 +571,7 @@
         name: b.venue || h.name || 'صالة',
         area: b.area || h.area || '',
         occasion: b.occasion || b.type || 'عرس',
+        requirements: Array.isArray(b.requirements) ? b.requirements : [],
         date: b.date || '',
         slot: b.slot || 'full',
         status: b.status || 'قيد المراجعة',
@@ -664,6 +672,7 @@
           '<span class="eyh-req-title"><b>' + esc(item.name) + '</b>' +
             '<span class="eyh-req-kind">' + (item.kind === 'hall' ? 'صالة' : 'خدمة') + '</span></span>' +
           '<span class="eyh-req-meta"><span>' + esc(item.occasion || 'عرس') + '</span><span>' + esc(item.date || '—') + '</span><span>' + esc(slotLabel(item.slot)) + '</span></span>' +
+          (item.requirements && item.requirements.length ? '<span class="eyh-req-meta"><span>المتطلبات: ' + item.requirements.map(function (x) { return esc(x); }).join(' · ') + '</span></span>' : '') +
           '<span class="eyh-req-dep' + depClass + '">' + esc(dep) + (item.depositAmount ? ' · ' + money(item.depositAmount) : '') + '</span>' +
         '</span>' +
         '<span class="eyh-req-go">›</span>' +

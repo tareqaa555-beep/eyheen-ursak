@@ -114,9 +114,10 @@
     if (!el) return;
     el.innerHTML = state.cats.map(function (c) {
       var name = c[0];
+      var shown = (typeof window.eyhCatLabel === 'function' ? window.eyhCatLabel(name) : name);
       return '<article class="service-cat" role="button" tabindex="0" data-open-category="' + esc(name) + '">' +
         '<button class="service-cat-icon" type="button" aria-label="تصفح ' + esc(name) + '" data-open-category="' + esc(name) + '">' + iconSvg(c[1]) + '</button>' +
-        '<h3 data-open-category="' + esc(name) + '">' + esc(name) + '</h3>' +
+        '<h3 data-open-category="' + esc(name) + '">' + esc(shown) + '</h3>' +
         '<p>' + (CAT_COPY[name] || 'اختار الخدمة المناسبة لمناسبتك.') + '</p>' +
         '<button type="button" class="service-book-btn" data-service-category="' + esc(name) + '">تصفح الآن <span aria-hidden="true">←</span></button>' +
         '</article>';

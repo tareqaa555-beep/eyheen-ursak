@@ -183,6 +183,7 @@
       pack: b.pack || 'الأساسية',
       type: b.event_type || 'عرس',
       occasion: b.occasion || b.event_type || 'عرس',
+      requirements: Array.isArray(b.requirements) ? b.requirements : [],
       notes: b.note || '',
       price: Number(b.price) || 0,
       status: AR_STATUS[b.status] || b.status,
@@ -589,6 +590,7 @@
         pack: val('bookPackage') || 'الأساسية',
         occasion: val('bookType') || 'عرس',
         event_type: val('bookType') || 'عرس',
+        requirements: (typeof window.eyhBookingRequirements === 'function' ? window.eyhBookingRequirements() : []),
         note: val('bookNotes'),
         price: Number(selectedHall.price) || 0
       }
@@ -1360,6 +1362,7 @@
         '<b>' + esc(b.name || '') + ' — ' + esc(b.slotLabel || 'يوم كامل') + '</b>' +
         '<p dir="ltr" style="text-align:right">' + esc(b.date) + ' · ' + esc(b.phone || '') + ' · ' + esc(b.guests || '—') + ' شخص</p>' +
         '<p>نوع المناسبة: <b>' + esc(b.occasion || b.type || 'عرس') + '</b></p>' +
+        ((b.requirements && b.requirements.length) ? '<p class="muted" style="font-size:11px">المتطلبات: ' + b.requirements.map(function (x) { return esc(x); }).join(' · ') + '</p>' : '') +
         '<p>المبلغ ' + moneyNumber(b.price) + ' ريال' +
         (dep > 0 ? ' · العربون ' + moneyNumber(dep) + ' (' + (depLabels[state] || state) + (b.depositRef ? ' · ' + esc(b.depositRef) : '') + ')' : '') + '</p>' +
         '<span class="status ' + statusCls + '">' + esc(b.status) + '</span>' +

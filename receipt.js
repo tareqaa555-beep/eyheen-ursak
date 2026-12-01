@@ -205,6 +205,7 @@
       ['العميل', booking.name || '—'],
       ['الجوال', booking.phone || '—'],
       ['نوع المناسبة', booking.occasion || booking.type || 'عرس'],
+      ['المتطلبات', (booking.requirements && booking.requirements.length ? booking.requirements.join(' · ') : '—')],
       ['الصالة', (booking.venue || '—') + (booking.area ? ' — ' + booking.area : '')],
       ['التاريخ', booking.date || '—'],
       ['الفترة', slotOf(booking)],
@@ -215,7 +216,7 @@
     ];
 
     var top = cardY + 62;
-    var rowH = 37;
+    var rowH = rows.length > 10 ? 33 : 37;
     for (var r = 0; r < rows.length; r += 1) {
       var y = top + r * rowH;
       ctx.strokeStyle = 'rgba(122,50,71,.09)';
