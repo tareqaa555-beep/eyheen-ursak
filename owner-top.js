@@ -288,10 +288,14 @@
     var tries = 0;
     var tick = setInterval(function () {
       tries += 1;
-      if (typeof window.openDetail === 'function' && (window.halls || []).length) {
+      var list = window.halls || [];
+      var found = list.some(function (h) { return Number(h.id) === id; });
+      if (typeof window.openDetail === 'function' && found) {
         clearInterval(tick);
         window.openDetail(id);
-      } else if (tries > 40) {
+      } else if (tries === 8 && window.eyhApi && window.eyhApi.refresh) {
+        window.eyhApi.refresh(); /* نضمن تحميل الصالات ثم نفتح */
+      } else if (tries > 120) {
         clearInterval(tick);
       }
     }, 500);
