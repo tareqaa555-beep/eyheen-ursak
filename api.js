@@ -80,6 +80,16 @@
 
   function api(path, options) {
     var opts = options || {};
+    // حجز بباقة أو لعدة صالات من نفس نموذج الحجز
+    if ((opts.method || 'GET') === 'POST' && path === '/api/bookings' && opts.body) {
+      var pkgSel = document.getElementById('eyhPkg');
+      if (pkgSel && pkgSel.value) opts.body.package_id = Number(pkgSel.value);
+      var extra = eyhMultiPicks();
+      if (extra.length) {
+        opts.body.hall_ids = [opts.body.hall_id].concat(extra);
+        path = '/api/bookings/multi';
+      }
+    }
     var headers = { Accept: 'application/json' };
     var init = { method: opts.method || 'GET', headers: headers, cache: 'no-store' };
     if (opts.body !== undefined) {
@@ -103,6 +113,7 @@
           err.data = data;
           throw err;
         }
+        if (data && data.created && data.created.length && !data.booking) data.booking = data.created[0];
         return data;
       });
     }, function (cause) {
@@ -1109,4 +1120,120 @@
     refresh: refresh,
     retry: function () { return boot(0); }
   };
+  /* ─────────────────── الباقات والطلب المتعدد ─────────────────── */
+
+  var hallPackages = {};
+
+  function loadHallPackages(hallId) {
+    return api('/api/packages?hall_id=' + hallId, { auth: false }).then(function (d) {
+      hallPackages[hallId] = d.packages || [];
+      return hallPackages[hallId];
+    }).catch(function () { hallPackages[hallId] = []; return []; });
+  }
+
+  function eyhMultiPicks() {
+    var out = [];
+    var boxes = document.querySelectorAll('.eyhMultiPick:checked');
+    for (var i = 0; i < boxes.length && out.length < 2; i += 1) out.push(Number(boxes[i].value));
+    return out.filter(Boolean);
+  }
+
+  function injectBookingExtras() {
+    var notes = document.getElementById('bookNotes');
+    if (!notes) return;
+    var host = document.getElementById('eyhBookExtras');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'eyhBookExtras';
+      host.className = 'field full';
+      var holder = notes.closest('.field') || notes;
+      holder.parentNode.insertBefore(host, holder.nextSibling);
+    }
+
+    var hall = window.selectedHall;
+    if (!hall) { host.innerHTML = ''; return; }
+    var pkgs = hallPackages[hall.id] || [];
+
+    var pkgHtml = '';
+    if (pkgs.length) {
+      pkgHtml += '<label style="margin-top:10px">باقة جاهزة (اختياري)</label>' +
+        '<select id="eyhPkg" onchange="window.eyhPkgHint()"><option value="">بدون باقة — سعر الصالة</option>' +
+        pkgs.map(function (pk) {
+          return '<option value="' + pk.id + '">' + esc(pk.name) + ' — ' + Number(pk.total_price).toLocaleString('en-US') + ' ريال</option>';
+        }).join('') + '</select>' +
+        '<p id="eyhPkgHint" class="muted" style="font-size:11px;margin:6px 0 0"></p>';
+    }
+
+    var others = (halls || []).filter(function (h) {
+      return Number(h.id) !== Number(hall.id) && (h.city || 'صنعاء') === (hall.city || 'صنعاء');
+    }).slice(0, 5);
+
+    var multiHtml = '';
+    if (others.length) {
+      multiHtml += '<label style="margin-top:12px">أرسل نفس الطلب لصالات ثانية (اختياري)</label>' +
+        '<div style="display:grid;gap:6px">' + others.map(function (h) {
+          return '<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)">' +
+            '<input type="checkbox" class="eyhMultiPick" value="' + h.id + '" onchange="window.eyhMultiLimit()"> ' +
+            esc(h.name) + ' — ' + esc(h.area || '') + '</label>';
+        }).join('') + '</div>' +
+        '<p class="muted" style="font-size:10px;margin:6px 0 0">أول صالة تأكد يفوز، والباقي ينلغى تلقائياً ويوصلك إشعار.</p>';
+    }
+
+    host.innerHTML = pkgHtml + multiHtml;
+  }
+
+  window.eyhPkgHint = function () {
+    var sel = document.getElementById('eyhPkg');
+    var hint = document.getElementById('eyhPkgHint');
+    if (!sel || !hint) return;
+    var hall = window.selectedHall;
+    var list = (hall && hallPackages[hall.id]) || [];
+    var picked = list.filter(function (p) { return String(p.id) === String(sel.value); })[0];
+    hint.textContent = picked
+      ? 'السعر الإجمالي ' + Number(picked.total_price).toLocaleString('en-US') + ' ريال' +
+        (picked.deposit_amount ? ' · العربون ' + Number(picked.deposit_amount).toLocaleString('en-US') + ' ريال' : '') +
+        ' · ' + (picked.items || []).map(function (i) { return i.title; }).join(' + ')
+      : '';
+  };
+
+  window.eyhMultiLimit = function () {
+    var boxes = document.querySelectorAll('.eyhMultiPick');
+    var checked = [];
+    for (var i = 0; i < boxes.length; i += 1) if (boxes[i].checked) checked.push(boxes[i]);
+    if (checked.length > 2) {
+      checked[checked.length - 1].checked = false;
+      toast('أقصى شيء صالتان إضافيتان مع الصالة الحالية');
+    }
+  };
+
+  var legacyStartBooking = window.startBooking;
+  window.startBooking = function () {
+    if (typeof legacyStartBooking === 'function') legacyStartBooking.apply(window, arguments);
+    setTimeout(injectBookingExtras, 40);
+    var hall = window.selectedHall;
+    if (hall && !hallPackages[hall.id]) loadHallPackages(hall.id).then(function () { setTimeout(injectBookingExtras, 10); });
+  };
+
+  var legacyOpenDetail = window.openDetail;
+  window.openDetail = function (id) {
+    if (typeof legacyOpenDetail === 'function') legacyOpenDetail.apply(window, arguments);
+    loadHallPackages(id).then(function (pkgs) {
+      var screen = document.getElementById('detail');
+      if (!screen) return;
+      var old = document.getElementById('eyhDetailPackages');
+      if (old) old.remove();
+      if (!pkgs.length) return;
+      var box = document.createElement('div');
+      box.id = 'eyhDetailPackages';
+      box.className = 'section-card';
+      box.innerHTML = '<h3>باقات جاهزة</h3>' + pkgs.map(function (pk) {
+        return '<div class="package"><div><strong>' + esc(pk.name) + '</strong>' +
+          '<p class="muted" style="font-size:11px;margin:4px 0 0">' +
+          (pk.items || []).map(function (i) { return i.title; }).join(' • ') + '</p></div>' +
+          '<span>' + Number(pk.total_price).toLocaleString('en-US') + ' ريال</span></div>';
+      }).join('');
+      screen.appendChild(box);
+    });
+  };
+
 })();
