@@ -856,7 +856,10 @@
       var narrow = Boolean(q || areaSel || filters.price || filters.cap || filters.area || filters.occ);
       host.innerHTML = narrow
         ? '<div class="empty" style="grid-column:1/-1"><div class="big">⌕</div>' +
-          'ما فيه صالة تناسب هذه التصفية.<br><button class="primary" style="margin-top:14px" data-clear-empty="1">مسح الفلاتر</button></div>'
+          (filters.occ && !q && !areaSel && !filters.price && !filters.cap && !filters.area
+            ? 'ما فيه صالة مسجّلة لمناسبة «' + filters.occ + '» بعد — جرّب نوع ثاني أو امسح التصفية.'
+            : 'ما فيه صالة تناسب هذه التصفية.') +
+          '<br><button class="primary" style="margin-top:14px" data-clear-empty="1">مسح الفلاتر</button></div>'
         : '<div class="empty" style="grid-column:1/-1"><div class="big">⌕</div>لا توجد صالات معروضة حالياً.</div>';
       var b = host.querySelector('[data-clear-empty]');
       if (b) b.addEventListener('click', function () {
