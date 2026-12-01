@@ -1145,6 +1145,27 @@ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 <script src="ux.js"></script>
 <script src="request-wire.js"></script>
 <script src="services-wire.js"></script><script src="customer.js"></script>
+<!-- شبكة أمان لوضع البوابة: لو وصل كاش قديم لملفات الجافاسكربت، نفتح اللوحة من الصفحة نفسها. -->
+<script>
+(function () {
+  if (!/eyh-embed/.test(document.documentElement.className)) return;
+  var m = /[?&]embed=([^&#]*)/.exec(location.search || "");
+  var role = m ? decodeURIComponent(m[1]) : "";
+  if (!role) return;
+  setTimeout(function () {
+    var el = document.getElementById(role);
+    if (!el || el.classList.contains("active")) return;
+    try {
+      if (window.eyhCustomerLayer && window.eyhCustomerLayer.openPanel) window.eyhCustomerLayer.openPanel(role);
+      else if (typeof window.go === "function") window.go(role);
+    } catch (e) { /* تجاهل */ }
+    setTimeout(function () {
+      var again = document.getElementById(role);
+      if (again && !again.classList.contains("active")) again.classList.add("active");
+    }, 1500);
+  }, 1200);
+})();
+</script>
 <script>if("serviceWorker" in navigator && location.protocol.startsWith("http")){window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));}</script>
 </body>
 </html>
