@@ -137,11 +137,44 @@
 
   /* ─────────────────────────── الإرسال ─────────────────────────── */
 
+  /* دليل الخدمات في الواجهة بيانات محلية، وأرقامه ليست أرقام الخادم —
+     فنربط بمعرّف الخادم عبر اسم المزوّد الظاهر في صفحة التفاصيل. */
+  var realCache = { list: null, at: 0, loading: null };
+
+  function loadRealProviders() {
+    if (realCache.list && (Date.now() - realCache.at) < 120000) return Promise.resolve(realCache.list);
+    if (realCache.loading) return realCache.loading;
+    realCache.loading = fetch(BASE + '/api/providers', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : { providers: [] }; })
+      .then(function (d) { realCache.list = d.providers || []; realCache.at = Date.now(); realCache.loading = null; return realCache.list; })
+      .catch(function () { realCache.loading = null; return realCache.list || []; });
+    return realCache.loading;
+  }
+
+  function detailName() {
+    var h1 = document.querySelector('#serviceDetailContent .detail-info h1');
+    return h1 ? String(h1.textContent || '').trim() : '';
+  }
+
+  function resolveProvider(id) {
+    return loadRealProviders().then(function (list) {
+      var nm = detailName();
+      var hit = null;
+      if (nm) {
+        for (var i = 0; i < list.length && !hit; i += 1) {
+          if (String(list[i].title || '').trim() === nm) hit = list[i];
+        }
+      }
+      if (!hit) {
+        for (var j = 0; j < list.length && !hit; j += 1) {
+          if (Number(list[j].id) === Number(id)) hit = list[j];
+        }
+      }
+      return hit;
+    });
+  }
+
   function collect(id) {
-    var x = null;
-    var list = Array.isArray(window.providers) ? window.providers : [];
-    for (var i = 0; i < list.length; i += 1) if (Number(list[i].id) === Number(id)) { x = list[i]; break; }
-    if (!x) { toast('مقدم الخدمة غير موجود'); return null; }
 
     var name = val('svcName');
     var phone = val('svcPhone').replace(/[\s-]/g, '');
@@ -163,10 +196,8 @@
     }
 
     return {
-      providerId: Number(id),
-      providerName: x.name || x.title || 'مقدم خدمة',
-      price: Number(x.price || 0),
-      area: x.area || '',
+      localId: Number(id),
+      providerName: detailName() || 'مقدم خدمة',
       name: name,
       phone: phone,
       date: date,
@@ -313,8 +344,18 @@
       return;
     }
 
-    if (!token()) { askLogin(payload); return; }
-    send(payload);
+    resolveProvider(id).then(function (prov) {
+      if (!prov) {
+        toast('هذا المزود ما هو مربوط بالنظام بعد — جرّب مقدّم خدمة ثاني');
+        return;
+      }
+      payload.providerId = Number(prov.id);
+      payload.providerName = prov.title || payload.providerName;
+      payload.price = Number(prov.price || 0);
+      payload.depositAmount = Number(prov.deposit_amount || 0);
+      if (!token()) { askLogin(payload); return; }
+      send(payload);
+    });
   };
 
   /* بعد أي دخول ناجح نكمّل الطلب المعلّق إن وُجد. */
