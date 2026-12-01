@@ -594,6 +594,50 @@
       .then(function () { toast('انحفظ الردّ'); window.eyhRenderProvider('ratings'); }).catch(fail);
   };
 
+  /* ─────────────── صور الصالة من لوحة المالك (نفس محرّك الصور) ─────────────── */
+
+  var ownerPhotoHall = null;
+
+  window.eyhOwnerPhotos = function (hallId) {
+    stylesOnce();
+    var box = document.getElementById('eyhOwnerPhotos');
+    if (!box) return;
+    box.innerHTML = '<div class="eyh-note">جارِ التحميل…</div>';
+    api('/api/halls?mine=1').then(function (d) {
+      if (!d.halls || !d.halls.length) {
+        box.innerHTML = '<div class="eyh-note">ما عندك صالة مرتبطة بحسابك بعد.</div>';
+        return;
+      }
+      var hall = d.halls.filter(function (h) { return !hallId || h.id === hallId; })[0] || d.halls[0];
+      ownerPhotoHall = hall.id;
+      var picker = d.halls.length > 1
+        ? '<div class="field"><label>الصالة</label><select onchange="window.eyhOwnerPhotos(Number(this.value))">' +
+          d.halls.map(function (h) { return '<option value="' + h.id + '"' + (h.id === hall.id ? ' selected' : '') + '>' + esc(h.name) + '</option>'; }).join('') +
+          '</select></div>'
+        : '';
+      api('/api/halls/' + hall.id + '/photos').then(function (pd) {
+        box.innerHTML = picker +
+          '<div class="eyh-note">' + esc(hall.name) + ' — ' + pd.count + ' من ' + pd.max + ' صورة.</div>' +
+          '<input type="file" accept="image/*" style="margin-top:8px" onchange="window.eyhOwnerUpload(this)">' +
+          galleryHtml(pd.photos, 'hall', hall.id);
+      }).catch(fail);
+    }).catch(fail);
+  };
+
+  window.eyhOwnerUpload = function (input) {
+    var file = input && input.files && input.files[0];
+    if (!file || !ownerPhotoHall) return;
+    toast('جارِ ضغط الصورة ورفعها…');
+    fileToDataUrl(file, function (dataUrl) {
+      if (!dataUrl) return toast('ما قدرنا نقرأ الصورة');
+      api('/api/halls/' + ownerPhotoHall + '/photos', { method: 'POST', body: { data_url: dataUrl } })
+        .then(function () { toast('انرفعت الصورة'); window.eyhOwnerPhotos(ownerPhotoHall); })
+        .catch(fail);
+    });
+  };
+
+  window.eyhRenderOwnerExtras = function () { window.eyhOwnerPhotos(ownerPhotoHall); };
+
   /* ─────────────────────────── لوحة المنصة ─────────────────────────── */
 
   var ADMIN_TABS = [
