@@ -287,7 +287,7 @@
     ctx.fillText(SITE.replace('https://', ''), 40, fy + 28);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#a9909a';
-    ctx.fillText('هذا السند يثبت أولوية موعدك بعد تأكيد العربون — احتفظ به', LW / 2, fy + 54);
+    ctx.fillText('منصة واحدة لكل تفاصيل مناسبتك — احتفظ بهذا السند', LW / 2, fy + 54);
 
     return canvas;
   }
