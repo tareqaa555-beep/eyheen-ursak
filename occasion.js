@@ -266,7 +266,10 @@
     var b = up.booking;
     var occ = b.occasion || 'عرس';
     var have = (b.requirements || []).map(function (x) { return String(x).trim(); });
-    var open = fields(occ).filter(function (f) { return have.indexOf(f) < 0; });
+    /* «عدد العرسان: 300» يعتبر بند «عرسان» مغطّى، فلا يظهر كناقص. */
+    var open = fields(occ).filter(function (f) {
+      return !have.some(function (h) { return h === f || h.indexOf(f) >= 0 || f.indexOf(h.split(':')[0]) === 0; });
+    });
     var when = up.days === 0 ? 'اليوم' : 'بعد ' + up.days + ' يوم';
     if (!strip) {
       strip = document.createElement('section');
