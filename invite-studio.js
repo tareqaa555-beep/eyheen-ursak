@@ -284,12 +284,92 @@
       '#mtkInvStudio .ist-vopt{font-size:10.5px;border:1px solid #e2d8d3;background:#fff;border-radius:999px;padding:5px 10px;color:#5a4a44}',
       '#mtkInvStudio .ist-vopt.on{background:#c85d70;border-color:#c85d70;color:#fff;font-weight:700}',
       '#mtkInvStudio .ist-photo-row{display:flex;gap:6px;flex-wrap:wrap}',
+      '#mtkInvStudio .ist-wish{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid #f0e7e2}',
+      '#mtkInvStudio .ist-wish div{display:flex;flex-direction:column;gap:2px}',
+      '#mtkInvStudio .ist-wish b{font-size:11px;color:#a8536a}',
+      '#mtkInvStudio .ist-wish span{font-size:11.5px;color:#4a3a36;line-height:1.5}',
+      '#mtkInvStudio .ist-wish.off{opacity:.42}',
       '#mtkInvCrop{position:fixed;inset:0;z-index:9999;background:rgba(24,16,18,.62);display:flex;align-items:center;justify-content:center;padding:16px}',
       '#mtkInvCrop .ic-box{background:#fff;border-radius:16px;padding:14px;max-width:340px;width:100%;text-align:center;font-family:Tajawal,sans-serif;direction:rtl}',
       '#mtkInvCrop canvas{width:100%;max-width:288px;height:auto;border-radius:12px;touch-action:none;cursor:grab;background:#f4efec}',
     ].join('');
     document.head.appendChild(css);
   }
+
+  /* ─────────────────── دفتر التهاني ─────────────────── */
+
+  function wishesHtml(st) {
+    var w = S.wishes || { total: 0, shown: 0, items: [] };
+    var items = (w.items || []).slice(0, 6);
+    var rows = items.map(function (it) {
+      return '<div class="ist-wish' + (it.hidden ? ' off' : '') + '">' +
+        '<div><b>' + esc(it.name) + '</b><span>' + esc(it.text) + '</span></div>' +
+        '<button class="mini-btn" onclick="window.mtkInvWishHide(' + it.id + ')">' +
+        (it.hidden ? 'أظهر' : 'إخفاء') + '</button></div>';
+    }).join('');
+    return '<div class="ist-muted" style="margin:14px 0 4px">دفتر التهاني — ما يظهر لأحد غيرك</div>' +
+      '<div class="ist-wishes" id="mtkInvWishes">' +
+        (items.length ? rows : '<div class="ist-muted">ما وصلت تهنئات بعد — الضيف يبارك من صفحته.</div>') +
+      '</div>' +
+      (w.total ? '<div class="ist-row-between" style="margin-top:8px"><span class="ist-muted">' + w.total + ' تهنئة · ' + w.shown + ' ظاهرة</span>' +
+        '<button class="mini-btn" onclick="window.mtkInvWishesPdf()">⤓ تذكار PDF</button></div>' : '');
+  }
+
+  window.mtkInvWishHide = function (id) {
+    M.call('/api/invite/wishes/' + id + '/hide', { method: 'POST', body: {} })
+      .then(function (d) { M.toast(d.hidden ? 'انخفت — ما تظهر' : 'رجعت تظهر'); return reload(); })
+      .catch(function (e) { M.toast(e.message); });
+  };
+
+  function loadWishes() {
+    return M.call('/api/invite/wishes')
+      .then(function (d) { S.wishes = d; return d; })
+      .catch(function () { return null; });
+  }
+
+  /** تذكار بعد المناسبة: صفحة A4 فيها التهاني الظاهرة. */
+  window.mtkInvWishesPdf = function () {
+    var T = window.INVITE_TPL;
+    if (!T) { M.toast('ملف القوالب ما حمّل — حدّث الصفحة'); return; }
+    var items = ((S.wishes && S.wishes.items) || []).filter(function (x) { return !x.hidden; });
+    if (!items.length) { M.toast('ما فيه تهنئات ظاهرة'); return; }
+    fontsReady().then(function () {
+      var W = 1240, H = 1754;
+      var c = document.createElement('canvas'); c.width = W; c.height = H;
+      var x = c.getContext('2d');
+      x.fillStyle = '#fdf7f3'; x.fillRect(0, 0, W, H);
+      x.direction = 'rtl'; x.textAlign = 'center';
+      x.fillStyle = '#3d0f18';
+      x.font = '700 64px Amiri, serif';
+      x.fillText('دفتر التهاني', W / 2, 150);
+      var title = (S.studio && S.studio.invitation && S.studio.invitation.occasion_name) || '';
+      if (title) { x.font = '400 34px Tajawal, sans-serif'; x.fillStyle = '#7a5b5f'; x.fillText(title, W / 2, 210); }
+      x.strokeStyle = '#c8a06a'; x.lineWidth = 3;
+      x.beginPath(); x.moveTo(W / 2 - 140, 240); x.lineTo(W / 2 + 140, 240); x.stroke();
+      var y = 330;
+      var perPage = Math.floor((H - 400) / 150);
+      items.slice(0, perPage).forEach(function (it) {
+        x.fillStyle = '#2f2626';
+        var lines = [];
+        var words = String(it.text).split(/\s+/); var line = '';
+        x.font = '400 34px Tajawal, sans-serif';
+        words.forEach(function (wd) {
+          var t = line ? line + ' ' + wd : wd;
+          if (x.measureText(t).width > W - 260 && line) { lines.push(line); line = wd; } else line = t;
+        });
+        if (line) lines.push(line);
+        lines.slice(0, 2).forEach(function (l, i) { x.fillText('«' + l + '»', W / 2, y + i * 44); });
+        x.font = '700 28px Tajawal, sans-serif'; x.fillStyle = '#a8536a';
+        x.fillText('— ' + it.name, W / 2, y + lines.slice(0, 2).length * 44 + 6);
+        y += 150;
+      });
+      x.font = '700 26px Amiri, serif'; x.fillStyle = '#b9a08a';
+      x.fillText('مناسباتك', W / 2, H - 70);
+      var b64 = c.toDataURL('image/jpeg', 0.92).split(',')[1];
+      var blob = T.pdfFromJpeg(b64, W, H, 595, 842);
+      shareOrSave(blob, 'wishes.pdf', 'دفتر التهاني').then(function () { M.toast('جاهز — تذكار PDF'); });
+    });
+  };
 
   /* ─────────────────── التغذية والتذكيرات ─────────────────── */
 
@@ -366,6 +446,7 @@
       paletteHtml(st) +
       verseHtml(st) +
       photoHtml(st) +
+      wishesHtml(st) +
       '<div class="ist-row-between" style="margin:10px 0 4px">' +
         '<b style="font-size:12.5px">معاينة كما يشوفها الضيف</b>' +
         '<button class="mini-btn" style="padding:6px 9px;font-size:10.5px" onclick="window.mtkInvTogglePreview()" id="mtkInvToggle">إخفاء</button>' +
@@ -485,8 +566,9 @@
 
   function load() {
     if (!M.signedIn()) return Promise.resolve(null);
-    return M.call('/api/invite/studio')
-      .then(function (d) {
+    return Promise.all([M.call('/api/invite/studio'), loadWishes()])
+      .then(function (r) {
+        var d = r[0];
         S.studio = d;
         S.template = (d.design && d.design.template) || 'auto';
         paint();
@@ -496,7 +578,8 @@
   }
 
   function reload() {
-    return M.call('/api/invite/studio').then(function (d) {
+    return Promise.all([M.call('/api/invite/studio'), loadWishes()]).then(function (r) {
+      var d = r[0];
       S.studio = d;
       S.template = (d.design && d.design.template) || 'auto';
       paint();
