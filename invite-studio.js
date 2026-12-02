@@ -354,7 +354,8 @@
     M.call('/api/invite/print-shops')
       .then(function (d) {
         var rows = (d.shops || []).map(function (s) {
-          return '<div class="ist-check-row"><span>' + esc(s.name) + (s.area ? ' · ' + esc(s.area) : '') + '</span><b>' + esc(s.phone || '—') + '</b></div>';
+          return '<div class="ist-check-row"><span>' + esc(s.name) + (s.area ? '<br><small style="font-size:10px;color:#8d7f7a">' + esc(s.area) + '</small>' : '') + '</span>' +
+            (s.phone ? '<a href="tel:+967' + esc(String(s.phone).replace(/^0/, '')) + '" style="color:#a8536a;font-weight:700;text-decoration:none">' + esc(s.phone) + '</a>' : '<b>—</b>') + '</div>';
         }).join('') || '<div class="ist-muted" style="padding:6px 0">ما فيه مطبعة شريكة بعد — نضيفها بموافقتها، وما ننشر رقم قبل إذنها.</div>';
         var box = document.createElement('div');
         box.id = 'mtkInvShops';
