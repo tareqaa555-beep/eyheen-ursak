@@ -116,7 +116,7 @@
 
   function parseTextList(text) {
     var out = [];
-    function numTok(t) { return /^[+\d][\d\-()]*$/.test(t); }
+    function numTok(t) { return /^[+\d\u0660-\u0669][\d\u0660-\u0669\-()]*$/.test(t); }
     String(text || '').split('\n').forEach(function (line) {
       var tokens = line.trim().split(/[\s,،\t]+/).filter(Boolean);
       if (!tokens.length) return;
