@@ -357,12 +357,14 @@
             '<span class="pill" style="font-size:10px;' + st[0] + '">' + st[1] + '</span></div>' +
             '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">' +
             (g.wa_link ? '<a class="mini-btn" id="mtkWa' + g.id + '" data-gid="' + g.id + '" style="flex:1;padding:8px;font-size:11px;text-align:center;text-decoration:none;background:#eef7f1;border-color:#cfe6d8;color:#225f45" href="' + M.esc(waHref(g)) + '" target="_blank" rel="noopener">واتساب</a>' : '') +
-            '<a class="mini-btn" id="mtkSms' + g.id + '" style="flex:1;padding:8px;font-size:11px;text-align:center;text-decoration:none" href="' + M.esc(smsHref(g)) + '">رسالة SMS</a>' +
+            (smsNumber(g.phone) ? '<a class="mini-btn" id="mtkSms' + g.id + '" style="flex:1;padding:8px;font-size:11px;text-align:center;text-decoration:none" href="' + M.esc(smsHref(g)) + '" onclick="return window.mtkGuestSms(' + g.id + ')">رسالة SMS</a>' : '') +
             '<button class="mini-btn" style="flex:1;padding:8px;font-size:11px" onclick="window.mtkGuestCopyText(' + g.id + ')">نسخ النص</button>' +
             '<button class="mini-btn" style="flex:0 0 auto;padding:8px 10px;font-size:11px" onclick="window.mtkGuestMark(' + g.id + ',\'confirmed\')">حضر</button>' +
             '<button class="mini-btn" style="flex:0 0 auto;padding:8px 10px;font-size:11px" onclick="window.mtkGuestMark(' + g.id + ',\'declined\')">اعتذر</button>' +
             '<button class="mini-btn" style="flex:0 0 auto;padding:8px 10px;font-size:11px" onclick="window.mtkGuestDel(' + g.id + ')">حذف</button>' +
-            '</div></div>';
+            '</div>' +
+            ((g.wa_link || smsNumber(g.phone)) ? '<div class="muted" style="font-size:9.5px;margin-top:6px;text-align:center">الرسائل تُرسل من رقمك ورصيدك</div>' : '') +
+            '</div>';
         }).join('') + '</div>'
         : '<div class="empty">ما أضفت ضيوف بعد.<br>استورد من جهات الاتصال، أو ارفع ملفها، أو الصق أرقامهم — وكل واحد يوصله رابطه الخاص.</div>');
   }
@@ -422,11 +424,21 @@
     }
   }
 
+  /** رقم الرسائل لأداة sms: — أرقام فقط بلا + ولا مسافات ولا شرطات (9677xxxxxxxx). */
+  function smsNumber(raw) {
+    var s = String(raw == null ? '' : raw).replace(/[\u0660-\u0669]/g, function (d) {
+      return String(d.charCodeAt(0) - 1632);
+    }).replace(/[^\d]/g, '');
+    if (s.indexOf('00') === 0) s = s.slice(2);
+    if (s.indexOf('967') === 0) s = s.slice(3);
+    s = s.replace(/^0+/, '');
+    return /^7\d{8}$/.test(s) ? '967' + s : '';
+  }
+
   /** رابط تطبيق الرسائل في الجوال — الإرسال من رقمه وبحسبته، لا خوادم عندنا. */
   function smsHref(g) {
-    var num = /^\d{9}$/.test(String(g.phone || '')) ? '+967' + g.phone : String(g.phone || '');
-    var sep = /iPad|iPhone|iPod/.test(navigator.userAgent) ? '&' : '?';
-    return 'sms:' + num + sep + 'body=' + encodeURIComponent(inviteText(g));
+    var num = smsNumber(g.phone);
+    return num ? 'sms:' + num + '?body=' + encodeURIComponent(inviteText(g)) : '';
   }
 
   function copyText(text, okMsg) {
@@ -446,6 +458,35 @@
     var g = findGuest(id);
     if (!g) return;
     copyText(inviteText(g), 'اننسخ نص دعوة ' + g.name);
+  };
+
+  /** نسخ صامت قبل فتح تطبيق الرسائل — بعض المتصفحات تتجاهل body= في روابط sms:. */
+  function copyForSms(text) {
+    var done = false;
+    try {
+      var t = document.createElement('textarea');
+      t.value = text;
+      t.setAttribute('readonly', '');
+      t.style.position = 'fixed';
+      t.style.top = '-1000px';
+      t.style.opacity = '0';
+      document.body.appendChild(t);
+      t.select();
+      try { t.setSelectionRange(0, text.length); } catch (e) { /* بعض المتصفحات */ }
+      done = document.execCommand('copy');
+      t.remove();
+    } catch (e) { done = false; }
+    if (!done && navigator.clipboard && navigator.clipboard.writeText) {
+      try { navigator.clipboard.writeText(text); done = true; } catch (e) { done = false; }
+    }
+    M.toast(done ? 'النص منسوخ، الصقه في الرسالة' : 'ما قدرنا ننسخ تلقائياً — اضغط «نسخ النص» بعده');
+  }
+
+  /** الضغط على «رسالة SMS»: ينسخ النص أولاً ثم يفتح تطبيق الرسائل (الرابط يكمّل بنفسه). */
+  window.mtkGuestSms = function (id) {
+    var g = findGuest(id);
+    if (g) copyForSms(inviteText(g));
+    return true;
   };
 
   window.mtkGuestCopy = function (id) {
@@ -483,6 +524,8 @@
     _norm: normPhone,
     _vcf: parseVcf,
     _text: parseTextList,
+    _sms: smsHref,
+    _smsNum: smsNumber,
     _review: openReview,
     _readFile: readVcfFile,
   };

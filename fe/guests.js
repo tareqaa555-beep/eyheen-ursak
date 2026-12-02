@@ -332,6 +332,7 @@
     var list = (data && data.guests) || [];
 
     body.innerHTML =
+      ((window.MTKInvite && window.MTKInvite.card) ? window.MTKInvite.card() : '') +
       '<div class="section-card" style="margin-bottom:12px">' +
       '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center">' +
       '<div><div class="muted" style="font-size:10px">الكل</div><b style="font-size:16px">' + c.total + '</b></div>' +
@@ -355,8 +356,8 @@
             '<div class="muted" style="font-size:10.5px;direction:ltr;text-align:right">' + M.esc(prettyPhone(g.phone)) + (g.status === 'confirmed' && g.headcount ? ' · ' + g.headcount + ' أشخاص' : '') + '</div></div>' +
             '<span class="pill" style="font-size:10px;' + st[0] + '">' + st[1] + '</span></div>' +
             '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">' +
-            (g.wa_link ? '<a class="mini-btn" style="flex:1;padding:8px;font-size:11px;text-align:center;text-decoration:none;background:#eef7f1;border-color:#cfe6d8;color:#225f45" href="' + M.esc(g.wa_link) + '" target="_blank" rel="noopener">واتساب</a>' : '') +
-            (smsNumber(g.phone) ? '<a class="mini-btn" style="flex:1;padding:8px;font-size:11px;text-align:center;text-decoration:none" href="' + M.esc(smsHref(g)) + '" onclick="return window.mtkGuestSms(' + g.id + ')">رسالة SMS</a>' : '') +
+            (g.wa_link ? '<a class="mini-btn" id="mtkWa' + g.id + '" data-gid="' + g.id + '" style="flex:1;padding:8px;font-size:11px;text-align:center;text-decoration:none;background:#eef7f1;border-color:#cfe6d8;color:#225f45" href="' + M.esc(waHref(g)) + '" target="_blank" rel="noopener">واتساب</a>' : '') +
+            (smsNumber(g.phone) ? '<a class="mini-btn" id="mtkSms' + g.id + '" style="flex:1;padding:8px;font-size:11px;text-align:center;text-decoration:none" href="' + M.esc(smsHref(g)) + '" onclick="return window.mtkGuestSms(' + g.id + ')">رسالة SMS</a>' : '') +
             '<button class="mini-btn" style="flex:1;padding:8px;font-size:11px" onclick="window.mtkGuestCopyText(' + g.id + ')">نسخ النص</button>' +
             '<button class="mini-btn" style="flex:0 0 auto;padding:8px 10px;font-size:11px" onclick="window.mtkGuestMark(' + g.id + ',\'confirmed\')">حضر</button>' +
             '<button class="mini-btn" style="flex:0 0 auto;padding:8px 10px;font-size:11px" onclick="window.mtkGuestMark(' + g.id + ',\'declined\')">اعتذر</button>' +
@@ -373,8 +374,12 @@
     if (!body) return;
     if (!M.signedIn()) { paint(body); return; }
     body.innerHTML = '<div class="empty">جاري التحميل…</div>';
-    M.call('/api/guests').then(function (d) {
+    var invReady = (window.MTKInvite && window.MTKInvite.load) ? window.MTKInvite.load() : Promise.resolve(null);
+    invReady.then(function () {
+      return M.call('/api/guests');
+    }).then(function (d) {
       data = d;
+      if (window.MTKInvite && window.MTKInvite.setSample) window.MTKInvite.setSample((d && d.guests) || []);
       paint(body);
     }).catch(function (e) {
       body.innerHTML = '<div class="empty">' + M.esc(e.message) + '</div>';
@@ -387,10 +392,36 @@
     return null;
   }
 
-  /** نص الدعوة لضيف واحد — من السيرفر، أو مبني محلياً لو ما وصل. */
+  /** نص الدعوة لضيف واحد — من بيانات الدعوة المحفوظة، ثم نص الخادم، ثم بناء محلي. */
   function inviteText(g) {
+    if (window.MTKInvite && window.MTKInvite.message) {
+      var t = window.MTKInvite.message(g.name, g.rsvp_url);
+      if (t) return t;
+    }
     if (g.message) return g.message;
     return 'السلام عليكم ' + g.name + '، تشرفنا بدعوتك. أكّد حضورك من رابطك الخاص: ' + g.rsvp_url;
+  }
+
+  /** رابط واتساب مبني من نفس نص الدعوة الحالي (بيانات الدعوة المحفوظة). */
+  function waHref(g) {
+    var digits = String(g.phone || '').replace(/[^\d]/g, '');
+    if (digits.indexOf('00') === 0) digits = digits.slice(2);
+    if (digits.indexOf('967') === 0 && digits.length > 9) digits = digits.slice(3);
+    digits = digits.replace(/^0+/, '');
+    if (!/^7\d{8}$/.test(digits)) return '';
+    return 'https://wa.me/967' + digits + '?text=' + encodeURIComponent(inviteText(g));
+  }
+
+  /** بعد تعديل بيانات الدعوة: نحدّث روابط واتساب وSMS لكل ضيف بدون إعادة رسم الشاشة. */
+  function syncLinks() {
+    var list = (data && data.guests) || [];
+    for (var i = 0; i < list.length; i += 1) {
+      var g = list[i];
+      var wa = document.getElementById('mtkWa' + g.id);
+      if (wa) wa.href = waHref(g);
+      var sm = document.getElementById('mtkSms' + g.id);
+      if (sm) sm.href = smsHref(g);
+    }
   }
 
   /** رقم الرسائل لأداة sms: — أرقام فقط بلا + ولا مسافات ولا شرطات (9677xxxxxxxx). */
@@ -489,6 +520,7 @@
 
   window.MTKGuests = {
     render: render,
+    syncLinks: syncLinks,
     _norm: normPhone,
     _vcf: parseVcf,
     _text: parseTextList,
