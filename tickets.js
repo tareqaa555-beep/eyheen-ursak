@@ -1,7 +1,7 @@
 /**
  * tickets.js — «تذاكر الدخول» (QR)
  *
- * للمناسبات اللي عليها تحقق عند الباب: مؤتمر، معرض، تخرج… واختيارية للعرس.
+ * متاحة لكل المناسبات؛ مفعّلة افتراضياً للمؤتمر والمعرض والتخرج، واختيارية للعرس والخطوبة وعيد الميلاد.
  *  · لكل ضيف تذكرة على /t/<token> فيها QR موقَّع من الخادم (مو رقم هاتفه).
  *  · «ماسح التذاكر»: كاميرا الجوال (BarcodeDetector أو jsQR)، أو صورة تذكرة،
  *    أو لصق الرمز يدوياً. المسح يتحقق من الخادم ويسجّل «حضر» بوقته.
@@ -95,11 +95,11 @@
       (nb.venue ? '<div class="muted" style="font-size:10.5px">' + M.esc(nb.venue) + '</div>' : '') +
       '</div>' +
       '<button id="tkToggle" class="mini-btn" style="flex:0 0 auto;padding:9px 12px;font-size:11px;' + (on ? 'background:#eef7f1;border-color:#cfe6d8;color:#225f45' : '') + '" onclick="window.MTKTickets.toggle()">' +
-      (on ? '✓ التذاكر مفعّلة' : 'فعّل التذاكر') + '</button>' +
+      (on ? '✓ التذاكر مفعّلة' : 'فعّل التذاكر إذا الدخول بدعوة') + '</button>' +
       '</div>' +
       (on
         ? '<div class="muted" style="font-size:10.5px;margin-top:8px">تنتهي التذاكر بعد ' + M.esc(nb.expires_on ? M.dateAr(nb.expires_on) : '') + ' — مرة واحدة لكل تذكرة.</div>'
-        : '<div class="muted" style="font-size:10.5px;margin-top:8px">فعّل التذاكر إذا عندك تحقق عند الباب. لكل ضيف يطلع رمز QR على رابط تذكرته.</div>') +
+        : '<div class="muted" style="font-size:10.5px;margin-top:8px">فعّل التذاكر إذا الدخول بدعوة — لكل ضيف يطلع رمز QR على رابط تذكرته.</div>') +
       '</div>';
 
     if (!on) {
