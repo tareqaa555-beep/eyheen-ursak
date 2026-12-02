@@ -253,6 +253,23 @@
     });
   };
 
+  /** يقرأ ملف .vcf محلياً (FileReader) ثم يفتح المراجعة — بلا أي رفع للسيرفر. */
+  function readVcfFile(file, button) {
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) { M.toast('الملف كبير — ٨ ميجا كحد أقصى'); return; }
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var items = parseVcf(String(reader.result || ''));
+        openReview(items, 'file', 'قرأنا الملف على جوالك (' + items.length + ' رقم)');
+      } catch (e) {
+        M.toast('ما قدرنا نقرأ الملف — تأكد إنه ملف جهات اتصال .vcf');
+      }
+    };
+    reader.onerror = function () { M.toast('ما قدرنا نفتح الملف'); };
+    reader.readAsText(file, 'UTF-8');
+  }
+
   /** ٢) ملف .vcf — يقرأ على الجهاز، ما ينرفع للسيرفر. */
   window.mtkGuestFromFile = function () {
     var inp = document.createElement('input');
@@ -260,20 +277,7 @@
     inp.accept = '.vcf,text/vcard,text/x-vcard,text/directory';
     inp.style.display = 'none';
     inp.addEventListener('change', function () {
-      var file = inp.files && inp.files[0];
-      if (!file) return;
-      if (file.size > 8 * 1024 * 1024) { M.toast('الملف كبير — ٨ ميجا كحد أقصى'); return; }
-      var reader = new FileReader();
-      reader.onload = function () {
-        try {
-          var items = parseVcf(String(reader.result || ''));
-          openReview(items, 'file', 'قرأنا الملف على جوالك (' + items.length + ' رقم)');
-        } catch (e) {
-          M.toast('ما قدرنا نقرأ الملف — تأكد إنه ملف جهات اتصال .vcf');
-        }
-      };
-      reader.onerror = function () { M.toast('ما قدرنا نفتح الملف'); };
-      reader.readAsText(file, 'UTF-8');
+      readVcfFile(inp.files && inp.files[0]);
       inp.remove();
     });
     document.body.appendChild(inp);
@@ -404,6 +408,8 @@
     _norm: normPhone,
     _vcf: parseVcf,
     _text: parseTextList,
+    _review: openReview,
+    _readFile: readVcfFile,
   };
 
   M.addTool({ id: 'guests', label: 'دعوة الضيوف', icon: '💌', action: 'window.MTK.go(\'guests\')' });
