@@ -289,12 +289,84 @@
       '#mtkInvStudio .ist-wish b{font-size:11px;color:#a8536a}',
       '#mtkInvStudio .ist-wish span{font-size:11.5px;color:#4a3a36;line-height:1.5}',
       '#mtkInvStudio .ist-wish.off{opacity:.42}',
+      '#mtkInvStudio .ist-check{margin-top:6px;max-height:200px;overflow-y:auto}',
+      '#mtkInvStudio .ist-check-row{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;background:#fff;border:1px solid #efe6e1;border-radius:9px;padding:8px 10px;margin-bottom:5px;font-family:inherit;font-size:11.5px;color:#4a3a36;text-align:right}',
+      '#mtkInvStudio .ist-check-row.on{background:#eef7f0;border-color:#cfe6d5}',
+      '#mtkInvStudio .ist-check-row b{font-size:10.5px;color:#8d7f7a;font-weight:700}',
+      '#mtkInvShops{position:fixed;inset:0;z-index:9999;background:rgba(24,16,18,.62);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Tajawal,sans-serif;direction:rtl}',
       '#mtkInvCrop{position:fixed;inset:0;z-index:9999;background:rgba(24,16,18,.62);display:flex;align-items:center;justify-content:center;padding:16px}',
       '#mtkInvCrop .ic-box{background:#fff;border-radius:16px;padding:14px;max-width:340px;width:100%;text-align:center;font-family:Tajawal,sans-serif;direction:rtl}',
       '#mtkInvCrop canvas{width:100%;max-width:288px;height:auto;border-radius:12px;touch-action:none;cursor:grab;background:#f4efec}',
     ].join('');
     document.head.appendChild(css);
   }
+
+  /* ─────────────────── حضور بالاسم + المطابع ─────────────────── */
+
+  function checkinHtml() {
+    var c = S.checkin || { total: 0, attended: 0, items: [] };
+    return '<div class="ist-muted" style="margin:14px 0 4px">حضور بالاسم — من ' + c.total + ' ضيف، حضر ' + c.attended + '</div>' +
+      '<input id="mtkInvCheckQ" placeholder="اكتب اسم الضيف…" oninput="window.mtkInvCheckSearch(this.value)"' +
+      ' style="width:100%;padding:9px 11px;border:1px solid #e6dad3;border-radius:9px;font-family:inherit;font-size:11.5px">' +
+      '<div id="mtkInvCheckList" class="ist-check">' + checkinListHtml() + '</div>' +
+      '<button class="mini-btn" style="margin-top:8px" onclick="window.mtkInvPrintShops()">🖨 اطلب طباعة — مطابع شريكة</button>';
+  }
+
+  function checkinListHtml() {
+    var c = S.checkin || { items: [] };
+    if (!(c.items || []).length) return '<div class="ist-muted" style="padding:6px 0">لا نتائج — جرّب جزء من الاسم.</div>';
+    return c.items.slice(0, 12).map(function (g) {
+      return '<button class="ist-check-row' + (g.attended ? ' on' : '') + '" onclick="window.mtkInvCheckToggle(' + g.id + ',' + (g.attended ? 'false' : 'true') + ')">' +
+        '<span>' + esc(g.name) + '</span><b>' + (g.attended ? 'حضر ✓' : 'لم يحضر') + '</b></button>';
+    }).join('');
+  }
+
+  var checkTimer = null;
+  window.mtkInvCheckSearch = function (q) {
+    if (checkTimer) clearTimeout(checkTimer);
+    checkTimer = setTimeout(function () {
+      M.call('/api/invite/checkin?q=' + encodeURIComponent(String(q || '')))
+        .then(function (d) {
+          S.checkin = d;
+          var box = el('mtkInvCheckList');
+          if (box) box.innerHTML = checkinListHtml();
+        })
+        .catch(function () { /* ما نكسر الشاشة */ });
+    }, 220);
+  };
+
+  window.mtkInvCheckToggle = function (id, attended) {
+    M.call('/api/invite/checkin/' + id, { method: 'POST', body: { attended: attended } })
+      .then(function () {
+        var q = el('mtkInvCheckQ');
+        return M.call('/api/invite/checkin?q=' + encodeURIComponent(q ? q.value : ''));
+      })
+      .then(function (d) {
+        S.checkin = d;
+        var box = el('mtkInvCheckList');
+        if (box) box.innerHTML = checkinListHtml();
+        M.toast(attended ? 'سجّلنا الحضور' : 'ألغينا الحضور');
+      })
+      .catch(function (e) { M.toast(e.message); });
+  };
+
+  window.mtkInvPrintShops = function () {
+    M.call('/api/invite/print-shops')
+      .then(function (d) {
+        var rows = (d.shops || []).map(function (s) {
+          return '<div class="ist-check-row"><span>' + esc(s.name) + (s.area ? ' · ' + esc(s.area) : '') + '</span><b>' + esc(s.phone || '—') + '</b></div>';
+        }).join('') || '<div class="ist-muted" style="padding:6px 0">ما فيه مطبعة شريكة بعد — نضيفها بموافقتها، وما ننشر رقم قبل إذنها.</div>';
+        var box = document.createElement('div');
+        box.id = 'mtkInvShops';
+        box.innerHTML = '<div class="ic-box" style="max-width:360px;text-align:right">' +
+          '<b style="font-size:13px">اطبع دعوتك</b>' +
+          '<div class="ist-muted" style="margin:6px 0 8px">' + esc(d.spec) + '</div>' + rows +
+          '<div class="ist-muted" style="margin-top:8px">' + esc(d.share_note) + '</div>' +
+          '<button class="mini-btn" style="margin-top:10px" onclick="document.getElementById(\'mtkInvShops\').remove()">إغلاق</button></div>';
+        document.body.appendChild(box);
+      })
+      .catch(function (e) { M.toast(e.message); });
+  };
 
   /* ─────────────────── صفحة الشكر ─────────────────── */
 
@@ -564,6 +636,7 @@
       voiceHtml(st) +
       thanksHtml(st) +
       wishesHtml(st) +
+      checkinHtml() +
       '<div class="ist-row-between" style="margin:10px 0 4px">' +
         '<b style="font-size:12.5px">معاينة كما يشوفها الضيف</b>' +
         '<button class="mini-btn" style="padding:6px 9px;font-size:10.5px" onclick="window.mtkInvTogglePreview()" id="mtkInvToggle">إخفاء</button>' +
@@ -683,7 +756,7 @@
 
   function load() {
     if (!M.signedIn()) return Promise.resolve(null);
-    return Promise.all([M.call('/api/invite/studio'), loadWishes()])
+    return Promise.all([M.call('/api/invite/studio'), loadWishes(), loadCheckin()])
       .then(function (r) {
         var d = r[0];
         S.studio = d;
@@ -694,8 +767,12 @@
       .catch(function () { return null; });
   }
 
+  function loadCheckin() {
+    return M.call('/api/invite/checkin?q=').then(function (d) { S.checkin = d; return d; }).catch(function () { return null; });
+  }
+
   function reload() {
-    return Promise.all([M.call('/api/invite/studio'), loadWishes()]).then(function (r) {
+    return Promise.all([M.call('/api/invite/studio'), loadWishes(), loadCheckin()]).then(function (r) {
       var d = r[0];
       S.studio = d;
       S.template = (d.design && d.design.template) || 'auto';
