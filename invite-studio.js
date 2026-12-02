@@ -296,6 +296,92 @@
     document.head.appendChild(css);
   }
 
+  /* ─────────────────── الرسالة الصوتية ─────────────────── */
+
+  function voiceHtml(st) {
+    var d = (st && st.design) || {};
+    if (d.has_voice) {
+      return '<div class="ist-muted" style="margin:14px 0 4px">رسالتك الصوتية — الضيف يسمعها بضغطة تشغيل</div>' +
+        '<div class="ist-row-between" id="mtkInvVoice">' +
+          '<audio controls preload="none" src="' + esc(d.voice_url) + '" style="height:32px;flex:1"></audio>' +
+          '<button class="mini-btn" onclick="window.mtkInvVoiceDel()">✕</button>' +
+        '</div>' +
+        '<button class="mini-btn" style="margin-top:6px" onclick="window.mtkInvVoiceRec()">🎙 سجّل من جديد</button>';
+    }
+    return '<div class="ist-muted" style="margin:14px 0 4px">رسالة صوتية اختيارية (٣٠ ثانية) — يقول فيها صاحب المناسبة كلمة للضيوف</div>' +
+      '<div id="mtkInvVoice">' +
+        '<button class="mini-btn" onclick="window.mtkInvVoiceRec()">🎙 سجّل رسالة صوتية</button>' +
+        '<span class="ist-muted" id="mtkInvVoiceState" style="margin-inline-start:8px"></span>' +
+      '</div>';
+  }
+
+  window.mtkInvVoiceDel = function () {
+    M.call('/api/invite/voice', { method: 'DELETE', body: {} })
+      .then(function () { reload(); M.toast('انشال التسجيل'); })
+      .catch(function (e) { M.toast(e.message); });
+  };
+
+  var voiceRec = null;
+  var voiceChunks = [];
+  var voiceStart = 0;
+  var voiceTimer = null;
+
+  window.mtkInvVoiceRec = function () {
+    if (voiceRec && voiceRec.state === 'recording') { stopVoice(); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      M.toast('متصفحك ما يدعم التسجيل — افتح الاستوديو من كروم');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var type = '';
+      ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].forEach(function (t) {
+        if (!type && window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) type = t;
+      });
+      voiceChunks = [];
+      voiceRec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 24000 } : undefined);
+      voiceStart = Date.now();
+      voiceRec.ondataavailable = function (e) { if (e.data && e.data.size) voiceChunks.push(e.data); };
+      voiceRec.onstop = function () {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        var secs = Math.min(30, Math.round((Date.now() - voiceStart) / 1000));
+        var blob = new Blob(voiceChunks, { type: (voiceRec && voiceRec.mimeType) || 'audio/webm' });
+        uploadVoice(blob, secs);
+      };
+      voiceRec.start();
+      setVoiceState('● جاري التسجيل… اضغط «إيقاف» عند الانتهاء');
+      voiceTimer = setTimeout(stopVoice, 30000);
+    }).catch(function () {
+      M.toast('ما قدرنا نفتح المايك — اسمح للمتصفح بالميكروفون');
+    });
+  };
+
+  function stopVoice() {
+    if (voiceTimer) { clearTimeout(voiceTimer); voiceTimer = null; }
+    if (voiceRec && voiceRec.state === 'recording') {
+      setVoiceState('جاري الحفظ…');
+      voiceRec.stop();
+    }
+  }
+
+  function setVoiceState(txt) {
+    var s = el('mtkInvVoiceState');
+    if (s) s.textContent = txt;
+  }
+
+  function uploadVoice(blob, secs) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      M.call('/api/invite/voice', { method: 'POST', body: { data: String(reader.result), secs: secs } })
+        .then(function (d) {
+          S.studio = Object.assign({}, S.studio, { design: d.design });
+          reload();
+          M.toast('انحفظ التسجيل (' + secs + ' ثانية، ' + Math.round(blob.size / 1024) + ' كيلوبايت)');
+        })
+        .catch(function (e) { M.toast(e.message); });
+    };
+    reader.readAsDataURL(blob);
+  }
+
   /* ─────────────────── دفتر التهاني ─────────────────── */
 
   function wishesHtml(st) {
@@ -446,6 +532,7 @@
       paletteHtml(st) +
       verseHtml(st) +
       photoHtml(st) +
+      voiceHtml(st) +
       wishesHtml(st) +
       '<div class="ist-row-between" style="margin:10px 0 4px">' +
         '<b style="font-size:12.5px">معاينة كما يشوفها الضيف</b>' +
