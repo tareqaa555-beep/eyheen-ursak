@@ -101,7 +101,7 @@
       pill.textContent = 'محفوظة ✓';
       pill.style.cssText = base + 'background:#eef7f1;border-color:#cfe6d8;color:#225f45';
     } else {
-      pill.textContent = 'من الحجز — تُحفظ لما تعدّلها';
+      pill.textContent = 'من الحجز';
       pill.style.cssText = base + 'background:#f7f3f1;color:#7c6f6b';
     }
   }
@@ -127,7 +127,7 @@
       '<div class="field"><label>' + M.esc(LABELS.place) + '</label>' +
         '<input id="' + IDS.place + '" value="' + M.esc(s.place || '') + '" placeholder="اسم القاعة والحي" oninput="window.mtkInvInput()" onblur="window.mtkInvBlur()"></div>' +
       '<div class="field"><label>' + M.esc(LABELS.welcome) + '</label>' +
-        '<textarea id="' + IDS.welcome + '" rows="2" placeholder="سطر منك يوصله الضيف، مثال: يسعدنا حضوركم وتشريفكم" oninput="window.mtkInvInput()" onblur="window.mtkInvBlur()"></textarea></div>' +
+        '<textarea id="' + IDS.welcome + '" rows="2" placeholder="سطر منك يوصله الضيف، مثال: يسعدنا حضوركم وتشريفكم" oninput="window.mtkInvInput()" onblur="window.mtkInvBlur()">' + M.esc(s.welcome || '') + '</textarea></div>' +
       '<div style="margin-top:10px;border:1px dashed var(--line);border-radius:14px;padding:10px;background:#fffdfa">' +
         '<div class="muted" style="font-size:10.5px;margin-bottom:6px">هذا اللي يوصله الضيف بالضبط (معاينة حيّة):</div>' +
         '<div id="mtkInvPreview" style="font-size:11.5px;line-height:1.8;white-space:pre-wrap;word-break:break-word"></div>' +
