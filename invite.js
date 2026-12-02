@@ -173,7 +173,10 @@
       state.saving = false;
       if (!silent && btn) M.busy(btn, false);
       paintState();
-      if (window.mtkGuestsSyncLinks) { try { window.mtkGuestsSyncLinks(); } catch (e) { /* ما نكسر الشاشة */ } }
+      try {
+        if (window.mtkGuestsSyncLinks) window.mtkGuestsSyncLinks();
+        else if (window.MTKGuests && window.MTKGuests.syncLinks) window.MTKGuests.syncLinks();
+      } catch (e) { /* ما نكسر الشاشة */ }
       if (!silent) M.toast(d.message || 'انحفظت بيانات الدعوة');
       return true;
     }).catch(function (e) {
