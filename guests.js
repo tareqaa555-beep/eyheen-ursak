@@ -115,16 +115,25 @@
 
   function parseTextList(text) {
     var out = [];
+    function numTok(t) { return /^[+\d][\d\-()]*$/.test(t); }
     String(text || '').split('\n').forEach(function (line) {
-      var words = line.trim().split(/[\s,،\t]+/).filter(Boolean);
-      if (!words.length) return;
+      var tokens = line.trim().split(/[\s,،\t]+/).filter(Boolean);
+      if (!tokens.length) return;
       var phone = '';
-      var rest = [];
-      words.forEach(function (w) {
-        if (!phone && normPhone(w)) phone = w;
-        else rest.push(w);
-      });
-      if (phone) out.push({ name: rest.join(' '), phone: phone });
+      var used = [];
+      for (var i = 0; i < tokens.length && !phone; i += 1) {
+        for (var n = Math.min(4, tokens.length - i); n >= 1; n -= 1) {
+          var run = tokens.slice(i, i + n);
+          if (!run.every(numTok)) continue;
+          var p = normPhone(run.join(''));
+          if (p) {
+            phone = p;
+            used = tokens.slice(0, i).concat(tokens.slice(i + n));
+            break;
+          }
+        }
+      }
+      if (phone) out.push({ name: used.join(' '), phone: phone });
     });
     return out;
   }
