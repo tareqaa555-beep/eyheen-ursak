@@ -26,6 +26,7 @@
   /** يرجّع 7xxxxxxxx (تسعة أرقام) لليمني المحمول، أو '' لما يكون مو رقماً يمنياً. */
   function normPhone(raw) {
     var s = String(raw == null ? '' : raw).trim().replace(/^tel:/i, '');
+    s = s.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 1632); });
     s = s.replace(/[^\d+]/g, '');
     if (s.charAt(0) === '+') s = s.slice(1);
     if (s.indexOf('00') === 0) s = s.slice(2);
