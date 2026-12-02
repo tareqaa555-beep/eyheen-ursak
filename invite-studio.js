@@ -369,6 +369,111 @@
       .catch(function (e) { M.toast(e.message); });
   };
 
+  /* ─────────────────── صورة الآية (خط الثلث) ─────────────────── */
+
+  function verseImgHtml(st) {
+    var d = (st && st.design) || {};
+    if (d.has_verse_image) {
+      return '<div class="ist-muted" style="margin:14px 0 4px">صورة الآية — أعلى الكرت فوق الأسماء</div>' +
+        '<div class="ist-row-between">' +
+          '<img src="' + esc(d.verse_image_url) + '" alt="آية" style="max-width:120px;max-height:52px;background:#f3ece7;border-radius:8px;padding:4px">' +
+          '<button class="mini-btn" onclick="window.mtkInvVerseDel()">✕ إزالة</button>' +
+        '</div>' +
+        '<div class="ist-muted" style="margin-top:6px">بدونها ترجع الآية المكتوبة بخط Amiri Quran.</div>';
+    }
+    return '<div class="ist-muted" style="margin:14px 0 4px">صورة الآية (اختياري) — مخطوطة بخط الثلث من خطّاط</div>' +
+      '<div class="ist-muted" style="font-size:10.5px;line-height:1.6;margin-bottom:6px">صوّر المخطوطة على ورق أبيض، بإضاءة مستوية، من فوق مباشرة.</div>' +
+      '<div class="ist-photo-row">' +
+        '<label class="mini-btn" style="cursor:pointer">📷 اختر الصورة' +
+          '<input type="file" accept="image/*" style="display:none" onchange="window.mtkInvVersePick(this)"></label>' +
+        '<select id="mtkInvVerseMode" style="font-family:inherit;font-size:11px;padding:6px;border-radius:8px;border:1px solid #e6dad3">' +
+          '<option value="black">خلفية سوداء</option><option value="white">خلفية بيضاء</option></select>' +
+      '</div>';
+  }
+
+  window.mtkInvVerseDel = function () {
+    M.call('/api/invite/verse-image', { method: 'DELETE', body: {} })
+      .then(function () { reload(); M.toast('انشالت الصورة — رجعت الآية المكتوبة'); })
+      .catch(function (e) { M.toast(e.message); });
+  };
+
+  window.mtkInvVersePick = function (input) {
+    var f = input && input.files && input.files[0];
+    if (!f) return;
+    var mode = (el('mtkInvVerseMode') || {}).value || 'black';
+    var fr = new FileReader();
+    fr.onload = function () {
+      var im = new Image();
+      im.onload = function () { processVerse(im, mode); };
+      im.onerror = function () { M.toast('ما قدرنا نقرأ الصورة'); };
+      im.src = String(fr.result);
+    };
+    fr.readAsDataURL(f);
+  };
+
+  function processVerse(im, mode) {
+    var W = im.naturalWidth, H = im.naturalHeight;
+    var c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var x = c.getContext('2d');
+    x.drawImage(im, 0, 0);
+    var data = x.getImageData(0, 0, W, H);
+    var d = data.data;
+    var minx = W, maxx = 0, miny = H, maxy = 0;
+    for (var i = 0; i < d.length; i += 4) {
+      var L = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+      var a;
+      if (mode === 'white') {
+        a = (235 - L) / 235;
+        if (a < 0) a = 0; if (a > 1) a = 1;
+      } else {
+        a = L / 255;
+        if (a < 0.16) a = 0;
+        var f = 255 / Math.max(L, 1);
+        d[i] = Math.min(255, d[i] * f | 0);
+        d[i + 1] = Math.min(255, d[i + 1] * f | 0);
+        d[i + 2] = Math.min(255, d[i + 2] * f | 0);
+      }
+      a = Math.round(a * 16) / 16;
+      d[i + 3] = Math.round(a * 255);
+      if (a > 0.05) {
+        var px = (i / 4) % W, py = Math.floor((i / 4) / W);
+        if (px < minx) minx = px; if (px > maxx) maxx = px;
+        if (py < miny) miny = py; if (py > maxy) maxy = py;
+      }
+    }
+    x.putImageData(data, 0, 0);
+    if (maxx <= minx || maxy <= miny) { M.toast('الصورة فاضية — جرّب صورة أوضح'); return; }
+    var pad = Math.round(Math.max(maxx - minx, maxy - miny) * 0.01);
+    var cx0 = Math.max(0, minx - pad), cy0 = Math.max(0, miny - pad);
+    var cw = Math.min(W - cx0, maxx - minx + pad * 2), ch = Math.min(H - cy0, maxy - miny + pad * 2);
+    var out = document.createElement('canvas');
+    out.width = cw; out.height = ch;
+    out.getContext('2d').drawImage(c, cx0, cy0, cw, ch, 0, 0, cw, ch);
+    shipVerse(out, 0);
+  }
+
+  function shipVerse(canvas, tryN) {
+    var url = canvas.toDataURL('image/png');
+    if (url.length > 520000 && tryN < 4) {
+      var s = 0.85;
+      var c2 = document.createElement('canvas');
+      c2.width = Math.round(canvas.width * s);
+      c2.height = Math.round(canvas.height * s);
+      var ctx2 = c2.getContext('2d');
+      ctx2.imageSmoothingQuality = 'high';
+      ctx2.drawImage(canvas, 0, 0, c2.width, c2.height);
+      shipVerse(c2, tryN + 1);
+      return;
+    }
+    M.call('/api/invite/verse-image', { method: 'POST', body: { data: url, width: canvas.width, height: canvas.height } })
+      .then(function (r) {
+        reload();
+        M.toast('انحفظت صورة الآية (' + Math.round(url.length * 0.75 / 1024) + ' كيلوبايت)');
+      })
+      .catch(function (e) { M.toast(e.message); });
+  }
+
   /* ─────────────────── صفحة الشكر ─────────────────── */
 
   function thanksHtml(st) {
@@ -633,6 +738,7 @@
       '<div class="ist-scroll" id="mtkInvThumbs">' + tpls + '</div>' +
       paletteHtml(st) +
       verseHtml(st) +
+      verseImgHtml(st) +
       photoHtml(st) +
       voiceHtml(st) +
       thanksHtml(st) +
@@ -890,11 +996,20 @@
   /** يحمّل صورة الدعوة (لو موجودة) قبل الرسم — يعيد null لو ما فيه. */
   function withPhoto(cb) {
     var url = S.studio && S.studio.design && S.studio.design.photo_url;
-    if (!url) { cb(null); return; }
+    var artUrl = S.studio && S.studio.design && S.studio.design.verse_image_url;
+    function loadArt(img) {
+      if (!artUrl) { cb(img, null); return; }
+      var a = new Image();
+      a.crossOrigin = 'anonymous';
+      a.onload = function () { cb(img, a); };
+      a.onerror = function () { cb(img, null); };
+      a.src = artUrl;
+    }
+    if (!url) { loadArt(null); return; }
     var img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = function () { cb(img); };
-    img.onerror = function () { cb(null); };
+    img.onload = function () { loadArt(img); };
+    img.onerror = function () { loadArt(null); };
     img.src = url;
   }
 
@@ -906,11 +1021,11 @@
     var pt = key === 'a6' ? [298, 420] : [420, 595];
     M.toast('نجهّز PDF ' + key.toUpperCase() + '…');
     fontsReady().then(function () {
-      withPhoto(function (img) {
+      withPhoto(function (img, art) {
         try {
           var c = document.createElement('canvas');
           c.width = px[0]; c.height = px[1];
-          T.poster(c, currentView(), { guest: true, photo: img });
+          T.poster(c, currentView(), { guest: true, photo: img, verseImg: art });
           var b64 = c.toDataURL('image/jpeg', 0.92).split(',')[1];
           var blob = T.pdfFromJpeg(b64, c.width, c.height, pt[0], pt[1]);
           return shareOrSave(blob, 'invitation-' + key + '.pdf', 'دعوة').then(function () { M.toast('جاهز — PDF ' + key.toUpperCase()); });
@@ -926,10 +1041,10 @@
     var T = window.INVITE_TPL;
     if (!T) { M.toast('ملف القوالب ما حمّل — حدّث الصفحة'); return; }
     fontsReady().then(function () {
-      withPhoto(function (img) {
+      withPhoto(function (img, art) {
         var c = document.createElement('canvas');
         c.width = 1080; c.height = 1920;
-        T.poster(c, currentView(), { guest: false, photo: img });
+        T.poster(c, currentView(), { guest: false, photo: img, verseImg: art });
         var url = c.toDataURL('image/jpeg', 0.92);
         showSheet(url, 'كرت الدعوة 1080×1920');
       });
