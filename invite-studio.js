@@ -296,6 +296,35 @@
     document.head.appendChild(css);
   }
 
+  /* ─────────────────── صفحة الشكر ─────────────────── */
+
+  function thanksHtml(st) {
+    var d = (st && st.design) || {};
+    var on = d.thanks_enabled !== false;
+    return '<div class="ist-muted" style="margin:14px 0 4px">بعد يوم المناسبة — نفس رابط الضيف يتحوّل لصفحة شكر</div>' +
+      '<div class="ist-row-between">' +
+        '<span style="font-size:11.5px">صفحة الشكر</span>' +
+        '<button class="mini-btn" onclick="window.mtkInvThanksToggle()">' + (on ? 'مشغّلة ✓' : 'مطفأة') + '</button>' +
+      '</div>' +
+      (on ? '<input id="mtkInvThanksText" maxlength="160" value="' + esc(d.thanks_text || '') + '" placeholder="سطر الشكر اللي يظهر للضيوف"' +
+        ' style="width:100%;margin-top:6px;padding:9px 11px;border:1px solid #e6dad3;border-radius:9px;font-family:inherit;font-size:11.5px"' +
+        ' onchange="window.mtkInvThanksSave(this.value)">' +
+        '<div class="ist-muted" style="margin-top:4px">انفتحت ' + Number(d.thanks_views || 0) + ' مرة بعد المناسبة</div>' : '');
+  }
+
+  window.mtkInvThanksToggle = function () {
+    var on = !(S.studio && S.studio.design && S.studio.design.thanks_enabled !== false);
+    M.call('/api/invite/design', { method: 'PATCH', body: { thanks_enabled: on } })
+      .then(function (d) { if (S.studio) S.studio.design = d.design; paint(); M.toast(on ? 'صفحة الشكر تشتغل بعد المناسبة' : 'وقّفنا صفحة الشكر'); })
+      .catch(function (e) { M.toast(e.message); });
+  };
+
+  window.mtkInvThanksSave = function (val) {
+    M.call('/api/invite/design', { method: 'PATCH', body: { thanks_text: String(val || '') } })
+      .then(function (d) { if (S.studio) S.studio.design = d.design; M.toast('انحفظ سطر الشكر'); })
+      .catch(function (e) { M.toast(e.message); });
+  };
+
   /* ─────────────────── الرسالة الصوتية ─────────────────── */
 
   function voiceHtml(st) {
@@ -533,6 +562,7 @@
       verseHtml(st) +
       photoHtml(st) +
       voiceHtml(st) +
+      thanksHtml(st) +
       wishesHtml(st) +
       '<div class="ist-row-between" style="margin:10px 0 4px">' +
         '<b style="font-size:12.5px">معاينة كما يشوفها الضيف</b>' +
