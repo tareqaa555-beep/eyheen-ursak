@@ -166,7 +166,7 @@
     state.saving = true;
     var btn = el('mtkInvSave');
     if (!silent && btn) M.busy(btn, true, 'جاري الحفظ…');
-    return M.call('/api/invitation', { method: 'PUT', body: body }).then(function (d) {
+    return M.call('/api/invitation', { method: 'PATCH', body: body }).then(function (d) {
       state.settings = d.invitation || body;
       state.defaults = d.defaults || state.defaults;
       state.saved = true;
