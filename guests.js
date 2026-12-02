@@ -346,7 +346,7 @@
       '<div class="muted" style="font-size:10px;margin-top:8px;text-align:center">من جهات الاتصال أو ملف أو لصق — تراجع الأسماء والأرقام قبل ما ينضاف أي شي.</div>' +
       '</div>' +
       (list.length ? '<div class="section-card"><b style="font-size:13px">ضيوفك</b>' +
-        '<div class="muted" style="font-size:10.5px;margin:4px 0 10px">كل ضيف عنده رابطه الخاص — ما يشوف غيره ولا يشوف ردود الباقين.</div>' +
+        '<div class="muted" style="font-size:10.5px;margin:4px 0 10px">كل ضيف عنده رابطه الخاص — ما يشوف غيره ولا يشوف ردود الباقين. واتساب أو SMS تطلع من رقمك أنت، والمشغّل يحاسبك على رسائلك — إحنا ما نرسل شي.</div>' +
         list.map(function (g) {
           var st = WA[g.status] || WA.pending;
           return '<div style="border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px">' +
@@ -355,8 +355,9 @@
             '<div class="muted" style="font-size:10.5px;direction:ltr;text-align:right">' + M.esc(prettyPhone(g.phone)) + (g.status === 'confirmed' && g.headcount ? ' · ' + g.headcount + ' أشخاص' : '') + '</div></div>' +
             '<span class="pill" style="font-size:10px;' + st[0] + '">' + st[1] + '</span></div>' +
             '<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">' +
-            (g.wa_link ? '<a class="mini-btn" style="flex:1;padding:8px;font-size:11px;text-align:center;text-decoration:none" href="' + M.esc(g.wa_link) + '" target="_blank" rel="noopener">واتساب</a>' : '') +
-            '<button class="mini-btn" style="flex:1;padding:8px;font-size:11px" onclick="window.mtkGuestCopy(' + g.id + ')">انسخ رابطه</button>' +
+            (g.wa_link ? '<a class="mini-btn" style="flex:1;padding:8px;font-size:11px;text-align:center;text-decoration:none;background:#eef7f1;border-color:#cfe6d8;color:#225f45" href="' + M.esc(g.wa_link) + '" target="_blank" rel="noopener">واتساب</a>' : '') +
+            '<a class="mini-btn" style="flex:1;padding:8px;font-size:11px;text-align:center;text-decoration:none" href="' + M.esc(smsHref(g)) + '">رسالة SMS</a>' +
+            '<button class="mini-btn" style="flex:1;padding:8px;font-size:11px" onclick="window.mtkGuestCopyText(' + g.id + ')">نسخ النص</button>' +
             '<button class="mini-btn" style="flex:0 0 auto;padding:8px 10px;font-size:11px" onclick="window.mtkGuestMark(' + g.id + ',\'confirmed\')">حضر</button>' +
             '<button class="mini-btn" style="flex:0 0 auto;padding:8px 10px;font-size:11px" onclick="window.mtkGuestMark(' + g.id + ',\'declined\')">اعتذر</button>' +
             '<button class="mini-btn" style="flex:0 0 auto;padding:8px 10px;font-size:11px" onclick="window.mtkGuestDel(' + g.id + ')">حذف</button>' +
@@ -383,6 +384,38 @@
     for (var i = 0; i < list.length; i += 1) if (Number(list[i].id) === Number(id)) return list[i];
     return null;
   }
+
+  /** نص الدعوة لضيف واحد — من السيرفر، أو مبني محلياً لو ما وصل. */
+  function inviteText(g) {
+    if (g.message) return g.message;
+    return 'السلام عليكم ' + g.name + '، تشرفنا بدعوتك. أكّد حضورك من رابطك الخاص: ' + g.rsvp_url;
+  }
+
+  /** رابط تطبيق الرسائل في الجوال — الإرسال من رقمه وبحسبته، لا خوادم عندنا. */
+  function smsHref(g) {
+    var num = /^\d{9}$/.test(String(g.phone || '')) ? '+967' + g.phone : String(g.phone || '');
+    var sep = /iPad|iPhone|iPod/.test(navigator.userAgent) ? '&' : '?';
+    return 'sms:' + num + sep + 'body=' + encodeURIComponent(inviteText(g));
+  }
+
+  function copyText(text, okMsg) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { M.toast(okMsg); }, function () { M.toast(text); });
+        return;
+      }
+    } catch (e) { /* البديل */ }
+    var t = document.createElement('textarea');
+    t.value = text; document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); M.toast(okMsg); } catch (e) { M.toast(text.slice(0, 40)); }
+    t.remove();
+  }
+
+  window.mtkGuestCopyText = function (id) {
+    var g = findGuest(id);
+    if (!g) return;
+    copyText(inviteText(g), 'اننسخ نص دعوة ' + g.name);
+  };
 
   window.mtkGuestCopy = function (id) {
     var g = findGuest(id);
