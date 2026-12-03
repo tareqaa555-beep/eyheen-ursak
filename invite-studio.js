@@ -476,6 +476,34 @@
 
   /* ─────────────────── صفحة الشكر ─────────────────── */
 
+  window.mtkInvThanksPhoto = function (input) {
+    var f = input && input.files && input.files[0];
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      var im = new Image();
+      im.onload = function () {
+        var sc = Math.min(1, 1200 / im.naturalWidth);
+        var c = document.createElement('canvas');
+        c.width = Math.round(im.naturalWidth * sc);
+        c.height = Math.round(im.naturalHeight * sc);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        M.call('/api/invite/thanks-photo', { method: 'POST', body: { data: c.toDataURL('image/jpeg', 0.9) } })
+          .then(function () { reload(); M.toast('صورة الشكر انحفظت'); })
+          .catch(function (e) { M.toast(e.message); });
+      };
+      im.onerror = function () { M.toast('ما قدرنا نقرأ الصورة'); };
+      im.src = String(fr.result);
+    };
+    fr.readAsDataURL(f);
+  };
+
+  window.mtkInvThanksPhotoDel = function () {
+    M.call('/api/invite/thanks-photo', { method: 'DELETE', body: {} })
+      .then(function () { reload(); M.toast('انشالت صورة الشكر'); })
+      .catch(function (e) { M.toast(e.message); });
+  };
+
   function thanksHtml(st) {
     var d = (st && st.design) || {};
     var on = d.thanks_enabled !== false;
@@ -487,7 +515,15 @@
       (on ? '<input id="mtkInvThanksText" maxlength="160" value="' + esc(d.thanks_text || '') + '" placeholder="سطر الشكر اللي يظهر للضيوف"' +
         ' style="width:100%;margin-top:6px;padding:9px 11px;border:1px solid #e6dad3;border-radius:9px;font-family:inherit;font-size:11.5px"' +
         ' onchange="window.mtkInvThanksSave(this.value)">' +
-        '<div class="ist-muted" style="margin-top:4px">انفتحت ' + Number(d.thanks_views || 0) + ' مرة بعد المناسبة</div>' : '');
+        '<div class="ist-muted" style="margin-top:4px">انفتحت ' + Number(d.thanks_views || 0) + ' مرة بعد المناسبة</div>' +
+        '<div class="ist-photo-row" style="margin-top:8px;align-items:center;gap:8px">' +
+          (d.has_thanks_photo
+            ? '<img src="' + esc(d.thanks_photo_url) + '" alt="صورة الشكر" style="max-width:84px;max-height:84px;border-radius:9px">'
+            : '<span class="ist-muted" style="font-size:10.5px">بدون صورة — تظهر صورة شكر افتراضية أنيقة</span>') +
+          '<label class="mini-btn" style="cursor:pointer">📷 صورة الشكر' +
+            '<input type="file" accept="image/*" style="display:none" onchange="window.mtkInvThanksPhoto(this)"></label>' +
+          (d.has_thanks_photo ? '<button class="mini-btn" onclick="window.mtkInvThanksPhotoDel()">✕</button>' : '') +
+        '</div>' : '');
   }
 
   window.mtkInvThanksToggle = function () {
